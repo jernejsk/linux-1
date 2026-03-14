@@ -34,6 +34,11 @@ static const struct sun50i_planes_quirks sun50i_h616_planes_quirks = {
 		 */
 		.scaler_mask    = 0,
 		.scanline_yuv	= {4096, 2048, 2048},
+		/*
+		 * Vendor driver lists 4096 pixels for channel 0, but second
+		 * and third colour component wrap around after 2048 pixels.
+		 */
+		.scanline_rgb	= {2048, 2048, 2048, 0, 0, 0, 2048, 2048, 2048},
 	},
 };
 
