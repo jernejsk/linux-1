@@ -40,6 +40,7 @@ static const struct sun50i_planes_quirks sun50i_h616_planes_quirks = {
 		 * and third colour component wrap around after 2048 pixels.
 		 */
 		.scanline_rgb	= {2048, 2048, 2048, 0, 0, 0, 2048, 2048, 2048},
+		.scanline_ed	= {4096},
 	},
 };
 

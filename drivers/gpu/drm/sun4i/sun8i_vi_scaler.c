@@ -14,6 +14,7 @@
 
 static const struct sun8i_shadow_region sun8i_vi_scaler_regions[] = {
 	{ 0x000, 5 },
+	{ 0x020, 4 },
 	{ 0x040, 2 },
 	{ 0x080, 7 },
 	{ 0x0c0, 7 },
@@ -957,6 +958,7 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 			   u32 hscale, u32 vscale, u32 hphase, u32 vphase,
 			   const struct drm_format_info *format)
 {
+	unsigned int type = layer->cfg->scaler_type[layer->channel];
 	u32 chphase, cvphase;
 	u32 insize, outsize;
 
@@ -987,6 +989,11 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 
 		if (format->hsub == 1 && format->vsub == 1)
 			val = SUN50I_SCALER_VSU_SCALE_MODE_UI;
+		else if (type == SUN8I_SCALER_VI_ED && format->num_planes > 1 &&
+			 hscale < SUN8I_VI_SCALER_SCALE_UNIT &&
+			 vscale < SUN8I_VI_SCALER_SCALE_UNIT &&
+			 src_w <= layer->cfg->scanline_ed[layer->channel])
+			val = SUN50I_SCALER_VSU_SCALE_MODE_ED_SCALE;
 		else
 			val = SUN50I_SCALER_VSU_SCALE_MODE_NORMAL;
 
@@ -994,6 +1001,21 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 				   SUN50I_SCALER_VSU_SCALE_MODE, val);
 		sun8i_shadow_write(layer->scaler_shadow,
 				   SUN50I_SCALER_VSU_GLB_ALPHA, 0xff);
+	}
+
+	if (type == SUN8I_SCALER_VI_ED) {
+		sun8i_shadow_write(layer->scaler_shadow,
+				   SUN50I_SCALER_VSU_DIR_THR,
+				   SUN50I_SCALER_VSU_VERT_DIR_THR(0x01) |
+				   SUN50I_SCALER_VSU_HORZ_DIR_THR(0xff));
+		sun8i_shadow_write(layer->scaler_shadow,
+				   SUN50I_SCALER_VSU_EDGE_THR,
+				   SUN50I_SCALER_VSU_EDGE_SHIFT(8));
+		sun8i_shadow_write(layer->scaler_shadow,
+				   SUN50I_SCALER_VSU_EDSCL_CTRL, 0);
+		sun8i_shadow_write(layer->scaler_shadow,
+				   SUN50I_SCALER_VSU_ANGLE_THR,
+				   SUN50I_SCALER_VSU_ANGLE_SHIFT(2));
 	}
 
 	sun8i_shadow_write(layer->scaler_shadow,

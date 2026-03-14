@@ -183,6 +183,8 @@ struct sun8i_shadow;
  * @de_type: sun8i_mixer_type enum representing the display engine generation.
  * @scanline_yuv: array of sizes of a scanline for VI scaler for YUV formats.
  * @scanline_rgb: array of sizes of a scanline for scaler for RGB formats.
+ * @scanline_ed: array of sizes of a scanline for VI scaler in edge detection
+ *	mode.
  * @de2_fcc_alpha: use FCC for missing DE2 VI alpha capability
  *	Most DE2 cores has FCC. If number of VI planes is one, enable this.
  */
@@ -193,6 +195,7 @@ struct sun8i_layer_cfg {
 	unsigned int	de_type;
 	unsigned int	scanline_yuv[MAX_CHANNELS];
 	unsigned int	scanline_rgb[MAX_CHANNELS];
+	unsigned int	scanline_ed[MAX_CHANNELS];
 	unsigned int	de2_fcc_alpha : 1;
 };
 
