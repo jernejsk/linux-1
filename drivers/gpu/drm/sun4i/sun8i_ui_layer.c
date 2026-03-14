@@ -162,7 +162,7 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
 	min_scale = DRM_PLANE_NO_SCALING;
 	max_scale = DRM_PLANE_NO_SCALING;
 
-	if (layer->cfg->scaler_mask & BIT(layer->channel)) {
+	if (layer->cfg->scaler_type[layer->channel] != SUN8I_SCALER_NONE) {
 		min_scale = SUN8I_UI_SCALER_SCALE_MIN;
 		max_scale = SUN8I_UI_SCALER_SCALE_MAX;
 	}
@@ -179,7 +179,7 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
 	 * so reject them on channels without one.
 	 */
 	if (new_plane_state->visible &&
-	    !(layer->cfg->scaler_mask & BIT(layer->channel)) &&
+	    layer->cfg->scaler_type[layer->channel] == SUN8I_SCALER_NONE &&
 	    ((new_plane_state->src.x1 | new_plane_state->src.y1 |
 	      new_plane_state->src.x2 | new_plane_state->src.y2) & 0xffff)) {
 		DRM_DEBUG_DRIVER("Fractional source coordinates need scaler\n");
@@ -299,7 +299,7 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 	if (!layer->layer_shadow)
 		return ERR_PTR(-ENOMEM);
 
-	if (layer->cfg->scaler_mask & BIT(phy_index)) {
+	if (layer->cfg->scaler_type[phy_index] != SUN8I_SCALER_NONE) {
 		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
 			ret = sun8i_vi_scaler_init(layer, shadow, reg_base);
 		else
