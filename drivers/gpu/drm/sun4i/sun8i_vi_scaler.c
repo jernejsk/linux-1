@@ -898,9 +898,40 @@ static int sun8i_vi_scaler_coef_offset(unsigned int step)
 }
 
 /* Returns true if any coefficient has changed. */
-static bool sun8i_vi_scaler_set_coeff(struct sun8i_shadow_block *shadow,
-				      u32 hstep, u32 vstep,
-				      const struct drm_format_info *format)
+static bool sun8i_vi_scaler_set_coeff_8(struct sun8i_shadow_block *shadow,
+					u32 hstep, u32 vstep,
+					const struct drm_format_info *format)
+{
+	const u32 *cy;
+	bool changed;
+	int offset;
+
+	if (format->hsub == 1 && format->vsub == 1)
+		cy = lan2coefftab32;
+	else
+		cy = bicubic4coefftab32;
+
+	offset = sun8i_vi_scaler_coef_offset(hstep);
+	changed = sun8i_shadow_memcpy(shadow, SUN8I_SCALER_VSU_YHCOEFF0(0),
+				      &lan2coefftab32[offset],
+				      SUN8I_VI_SCALER_COEFF_COUNT);
+	offset = sun8i_vi_scaler_coef_offset(vstep);
+	changed |= sun8i_shadow_memcpy(shadow, SUN8I_SCALER_VSU_YVCOEFF(0),
+				       &lan2coefftab32[offset],
+				       SUN8I_VI_SCALER_COEFF_COUNT);
+
+	offset = sun8i_vi_scaler_coef_offset(hstep / format->hsub);
+	changed |= sun8i_shadow_memcpy(shadow, SUN8I_SCALER_VSU_CHCOEFF0(0),
+				       &cy[offset],
+				       SUN8I_VI_SCALER_COEFF_COUNT);
+
+	return changed;
+}
+
+/* Returns true if any coefficient has changed. */
+static bool sun8i_vi_scaler_set_coeff_10(struct sun8i_shadow_block *shadow,
+					 u32 hstep, u32 vstep,
+					 const struct drm_format_info *format)
 {
 	const u32 *ch_left, *ch_right, *cy;
 	bool changed = false;
@@ -961,6 +992,7 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 	unsigned int type = layer->cfg->scaler_type[layer->channel];
 	u32 chphase, cvphase;
 	u32 insize, outsize;
+	bool changed;
 
 	hphase <<= SUN8I_VI_SCALER_PHASE_FRAC - 16;
 	vphase <<= SUN8I_VI_SCALER_PHASE_FRAC - 16;
@@ -988,6 +1020,8 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 		u32 val;
 
 		if (format->hsub == 1 && format->vsub == 1)
+			val = SUN50I_SCALER_VSU_SCALE_MODE_UI;
+		else if (type == SUN8I_SCALER_VI_8 && format->num_planes == 1)
 			val = SUN50I_SCALER_VSU_SCALE_MODE_UI;
 		else if (type == SUN8I_SCALER_VI_ED && format->num_planes > 1 &&
 			 hscale < SUN8I_VI_SCALER_SCALE_UNIT &&
@@ -1045,13 +1079,19 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
 	sun8i_shadow_write(layer->scaler_shadow,
 			   SUN8I_SCALER_VSU_CVPHASE, cvphase);
 
+	if (type == SUN8I_SCALER_VI_8)
+		changed = sun8i_vi_scaler_set_coeff_8(layer->scaler_shadow,
+						      hscale, vscale, format);
+	else
+		changed = sun8i_vi_scaler_set_coeff_10(layer->scaler_shadow,
+						       hscale, vscale, format);
+
 	/*
 	 * COEFF_RDY tells the scaler to switch to the coefficients written
 	 * last, so it must be set every time coefficients are written and
 	 * only then. Otherwise the scaler switches back to the old ones.
 	 */
-	if (sun8i_vi_scaler_set_coeff(layer->scaler_shadow,
-				      hscale, vscale, format))
+	if (changed)
 		sun8i_shadow_write_force(layer->scaler_shadow,
 					 SUN8I_SCALER_VSU_CTRL,
 					 SUN8I_SCALER_VSU_CTRL_EN |
