@@ -162,10 +162,9 @@ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
 
 		sun8i_vi_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
 				      hscale, vscale, hphase, vphase, format);
-		sun8i_vi_scaler_enable(layer, true);
 	} else {
 		DRM_DEBUG_DRIVER("HW scaling is not needed\n");
-		sun8i_vi_scaler_enable(layer, false);
+		sun8i_vi_scaler_disable(layer);
 	}
 
 	sun8i_shadow_write(layer->layer_shadow,
@@ -463,6 +462,16 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
 						     0x100, vi_regions);
 	if (!layer->layer_shadow)
 		return ERR_PTR(-ENOMEM);
+
+	if (layer->cfg->scaler_mask & BIT(phy_index)) {
+		ret = sun8i_vi_scaler_init(layer, shadow, reg_base);
+		if (ret)
+			return ERR_PTR(ret);
+	}
+
+	ret = sun8i_csc_init(layer, shadow, reg_base);
+	if (ret)
+		return ERR_PTR(ret);
 
 	if (layer->cfg->de2_fcc_alpha) {
 		layer->fcc_shadow = sun8i_shadow_add_block(shadow, reg_base + SUN8I_MIXER_FCC,

@@ -243,6 +243,8 @@ struct sun8i_layer {
 	const struct sun8i_layer_cfg	*cfg;
 	struct sun8i_shadow_block		*layer_shadow;
 	struct sun8i_shadow_block		*fcc_shadow;
+	struct sun8i_shadow_block		*scaler_shadow;
+	struct sun8i_shadow_block		*csc_shadow;
 };
 
 static inline struct sun8i_layer *
