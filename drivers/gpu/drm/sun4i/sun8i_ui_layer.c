@@ -93,21 +93,19 @@ static void sun8i_ui_layer_update_coord(struct sun8i_layer *layer,
 		hscale = state->src_w / state->crtc_w;
 		vscale = state->src_h / state->crtc_h;
 
-		if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
+		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
 			sun8i_vi_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
 					      hscale, vscale, hphase, vphase,
 					      state->fb->format);
-		} else {
+		else
 			sun8i_ui_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
 					      hscale, vscale, hphase, vphase);
-			sun8i_ui_scaler_enable(layer, true);
-		}
 	} else {
 		DRM_DEBUG_DRIVER("HW scaling is not needed\n");
 		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
 			sun8i_vi_scaler_disable(layer);
 		else
-			sun8i_ui_scaler_enable(layer, false);
+			sun8i_ui_scaler_disable(layer);
 	}
 }
 
@@ -302,6 +300,15 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 						     0x100, ui_regions);
 	if (!layer->layer_shadow)
 		return ERR_PTR(-ENOMEM);
+
+	if (layer->cfg->scaler_mask & BIT(phy_index)) {
+		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
+			ret = sun8i_vi_scaler_init(layer, shadow, reg_base);
+		else
+			ret = sun8i_ui_scaler_init(layer, shadow, reg_base);
+		if (ret)
+			return ERR_PTR(ret);
+	}
 
 	/* possible crtcs are set later */
 	ret = drm_universal_plane_init(drm, &layer->plane, 0,

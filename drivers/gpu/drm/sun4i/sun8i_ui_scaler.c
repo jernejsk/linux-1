@@ -10,7 +10,16 @@
  */
 
 #include "sun8i_ui_scaler.h"
+#include "sun8i_shadow.h"
 #include "sun8i_vi_scaler.h"
+
+static const struct sun8i_shadow_region sun8i_ui_scaler_regions[] = {
+	{ 0x000, 1 },
+	{ 0x040, 1 },
+	{ 0x080, 7 },
+	{ 0x200, SUN8I_UI_SCALER_COEFF_COUNT },
+	{ }
+};
 
 static const u32 lan2coefftab16[240] = {
 	0x00004000, 0x00033ffe, 0x00063efc, 0x000a3bfb,
@@ -103,6 +112,17 @@ static u32 sun8i_ui_scaler_base(struct sun8i_layer *layer)
 		       DE2_UI_SCALER_UNIT_SIZE * (layer->channel - offset);
 }
 
+int sun8i_ui_scaler_init(struct sun8i_layer *layer, struct sun8i_shadow *shadow,
+			 void __iomem *reg_base)
+{
+	u32 base = sun8i_ui_scaler_base(layer);
+
+	layer->scaler_shadow = sun8i_shadow_add_block(shadow, reg_base + base, 0x240,
+						      sun8i_ui_scaler_regions);
+
+	return layer->scaler_shadow ? 0 : -ENOMEM;
+}
+
 static int sun8i_ui_scaler_coef_offset(unsigned int step)
 {
 	unsigned int scale, int_part, float_part;
@@ -127,30 +147,22 @@ static int sun8i_ui_scaler_coef_offset(unsigned int step)
 	}
 }
 
-void sun8i_ui_scaler_enable(struct sun8i_layer *layer, bool enable)
+void sun8i_ui_scaler_disable(struct sun8i_layer *layer)
 {
-	u32 val, base;
+	/* Channel without scaler */
+	if (!layer->scaler_shadow)
+		return;
 
-	base = sun8i_ui_scaler_base(layer);
-
-	if (enable)
-		val = SUN8I_SCALER_GSU_CTRL_EN |
-		      SUN8I_SCALER_GSU_CTRL_COEFF_RDY;
-	else
-		val = 0;
-
-	regmap_write(layer->regs, SUN8I_SCALER_GSU_CTRL(base), val);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_CTRL, 0);
 }
 
+/* Configure the scaler and enable it */
 void sun8i_ui_scaler_setup(struct sun8i_layer *layer,
 			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
 			   u32 hscale, u32 vscale, u32 hphase, u32 vphase)
 {
 	u32 insize, outsize;
 	int offset;
-	u32 base;
-
-	base = sun8i_ui_scaler_base(layer);
 
 	hphase <<= SUN8I_UI_SCALER_PHASE_FRAC - 16;
 	vphase <<= SUN8I_UI_SCALER_PHASE_FRAC - 16;
@@ -160,19 +172,35 @@ void sun8i_ui_scaler_setup(struct sun8i_layer *layer,
 	insize = SUN8I_UI_SCALER_SIZE(src_w, src_h);
 	outsize = SUN8I_UI_SCALER_SIZE(dst_w, dst_h);
 
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_OUTSIZE(base), outsize);
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_INSIZE(base), insize);
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_HSTEP(base), hscale);
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_VSTEP(base), vscale);
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_HPHASE(base), hphase);
-	regmap_write(layer->regs,
-		     SUN8I_SCALER_GSU_VPHASE(base), vphase);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_OUTSIZE,
+			   outsize);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_INSIZE,
+			   insize);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_HSTEP,
+			   hscale);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_VSTEP,
+			   vscale);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_HPHASE,
+			   hphase);
+	sun8i_shadow_write(layer->scaler_shadow, SUN8I_SCALER_GSU_VPHASE,
+			   vphase);
 	offset = sun8i_ui_scaler_coef_offset(hscale);
-	regmap_bulk_write(layer->regs, SUN8I_SCALER_GSU_HCOEFF(base, 0),
-			  &lan2coefftab16[offset], SUN8I_UI_SCALER_COEFF_COUNT);
+
+	/*
+	 * COEFF_RDY tells the scaler to switch to the coefficients written
+	 * last, so it must be set every time coefficients are written and
+	 * only then. Otherwise the scaler switches back to the old ones.
+	 */
+	if (sun8i_shadow_memcpy(layer->scaler_shadow,
+				SUN8I_SCALER_GSU_HCOEFF(0),
+				&lan2coefftab16[offset],
+				SUN8I_UI_SCALER_COEFF_COUNT))
+		sun8i_shadow_write_force(layer->scaler_shadow,
+					 SUN8I_SCALER_GSU_CTRL,
+					 SUN8I_SCALER_GSU_CTRL_EN |
+					 SUN8I_SCALER_GSU_CTRL_COEFF_RDY);
+	else
+		sun8i_shadow_write(layer->scaler_shadow,
+				   SUN8I_SCALER_GSU_CTRL,
+				   SUN8I_SCALER_GSU_CTRL_EN);
 }
