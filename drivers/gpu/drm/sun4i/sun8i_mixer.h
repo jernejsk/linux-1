@@ -239,7 +239,6 @@ struct sun8i_layer {
 	int				index;
 	int				channel;
 	int				overlay;
-	struct regmap			*regs;
 	const struct sun8i_layer_cfg	*cfg;
 	struct sun8i_shadow_block		*layer_shadow;
 	struct sun8i_shadow_block		*fcc_shadow;
