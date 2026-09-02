@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/usb/allwinner,sun60i-a733-dwc3.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 DWC3 USB controller
+
+maintainers:
+  - Jernej Skrabec <jernej.skrabec@gmail.com>
+
+description:
+  The A733 has a DesignWare USB 3.1 DRD controller. Its bus clocks and its
+  PIPE clock come from the SerDes subsystem, the other clocks and the reset
+  from the CCU.
+
+allOf:
+  - $ref: snps,dwc3-common.yaml#
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-dwc3
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: AHB slave clock
+      - description: AXI master clock
+      - description: USB2 PHY reference clock
+      - description: Suspend clock
+      - description: Microframe clock
+      - description: UTMI clock
+      - description: PIPE clock
+
+  clock-names:
+    items:
+      - const: hclk
+      - const: aclk
+      - const: ref
+      - const: suspend
+      - const: mf
+      - const: utmi
+      - const: pipe
+
+  resets:
+    maxItems: 1
+
+  power-domains:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - power-domains
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/allwinner,sun60i-a733-serdes.h>
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+
+    usb@6a00000 {
+        compatible = "allwinner,sun60i-a733-dwc3";
+        reg = <0x06a00000 0x100000>;
+        interrupts = <GIC_SPI 155 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&serdes CLK_SERDES_USB3_HCLK>,
+                 <&serdes CLK_SERDES_USB3_ACLK>,
+                 <&ccu CLK_USB2_U2_REF>,
+                 <&ccu CLK_USB2_SUSPEND>,
+                 <&ccu CLK_USB2_MF>,
+                 <&ccu CLK_USB2_U3_UTMI>,
+                 <&serdes CLK_SERDES_USB3_PIPE>;
+        clock-names = "hclk", "aclk", "ref", "suspend", "mf", "utmi", "pipe";
+        resets = <&ccu RST_BUS_USB2>;
+        phys = <&usbphy 2>;
+        phy-names = "usb2-phy";
+        phy_type = "utmi";
+        power-domains = <&pck600 PD_USB2>;
+        dr_mode = "host";
+        maximum-speed = "high-speed";
+    };
+
+...
