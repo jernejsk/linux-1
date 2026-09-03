@@ -26,6 +26,19 @@ config PCIE_DW_EP
 	bool
 	select PCIE_DW
 
+config PCIE_SUN60I_A733
+	bool "Allwinner A733 PCIe controller (host mode)"
+	depends on ARCH_SUNXI || COMPILE_TEST
+	depends on PCI_MSI
+	depends on OF
+	select PCIE_DW_HOST
+	select PCI_PWRCTRL_GENERIC
+	help
+	  Enables support for the DesignWare based PCIe controller of the
+	  Allwinner A733 in host mode. The controller drives a single lane
+	  through the second PHY of the SerDes subsystem. Say Y here if you
+	  want to use the PCIe slot of an A733 board.
+
 config PCIE_AL
 	bool "Amazon Annapurna Labs PCIe controller"
 	depends on OF && (ARM64 || COMPILE_TEST)
