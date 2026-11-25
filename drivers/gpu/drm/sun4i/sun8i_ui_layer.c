@@ -61,6 +61,8 @@ static void sun8i_ui_layer_update_coord(struct sun8i_layer *layer,
 	u32 src_w, src_h, dst_w, dst_h;
 	u32 outsize, insize;
 	u32 hphase, vphase;
+	u32 hn = 0, hm = 0;
+	u32 vn = 0, vm = 0;
 
 	DRM_DEBUG_DRIVER("Updating UI channel %d overlay %d\n",
 			 layer->channel, layer->overlay);
@@ -93,19 +95,44 @@ static void sun8i_ui_layer_update_coord(struct sun8i_layer *layer,
 		hscale = state->src_w / state->crtc_w;
 		vscale = state->src_h / state->crtc_h;
 
-		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
-			sun8i_vi_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
+		if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
+			u32 cs_w = src_w, cs_h = src_h;
+
+			sun8i_vi_scaler_coarse(layer, state, false,
+					       &cs_w, &cs_h, dst_w, dst_h);
+			if (cs_w != src_w) {
+				hm = src_w;
+				hn = cs_w;
+				hscale = (cs_w << 16) / dst_w;
+			}
+			if (cs_h != src_h) {
+				vm = src_h;
+				vn = cs_h;
+				vscale = (cs_h << 16) / dst_h;
+			}
+
+			sun8i_vi_scaler_setup(layer, cs_w, cs_h, dst_w, dst_h,
 					      hscale, vscale, hphase, vphase,
 					      state->fb->format);
-		else
+		} else {
 			sun8i_ui_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
 					      hscale, vscale, hphase, vphase);
+		}
 	} else {
 		DRM_DEBUG_DRIVER("HW scaling is not needed\n");
 		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
 			sun8i_vi_scaler_disable(layer);
 		else
 			sun8i_ui_scaler_disable(layer);
+	}
+
+	if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
+		sun8i_shadow_write(layer->layer_shadow, SUN50I_MIXER_CHAN_UI_HDS,
+				   SUN50I_MIXER_CHAN_UI_DS_N(hn) |
+				   SUN50I_MIXER_CHAN_UI_DS_M(hm));
+		sun8i_shadow_write(layer->layer_shadow, SUN50I_MIXER_CHAN_UI_VDS,
+				   SUN50I_MIXER_CHAN_UI_DS_N(vn) |
+				   SUN50I_MIXER_CHAN_UI_DS_M(vm));
 	}
 }
 
@@ -187,12 +214,13 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
 	}
 
 	/*
-	 * There is no coarse scaling on UI channels which would make a wider
+	 * Only DE33 UI channels have coarse scaling, which makes a wider
 	 * source fit into the scaler line buffer.
 	 */
 	src_w = drm_rect_width(&new_plane_state->src) >> 16;
 	src_h = drm_rect_height(&new_plane_state->src) >> 16;
 	if (new_plane_state->visible &&
+	    layer->cfg->de_type != SUN8I_MIXER_DE33 &&
 	    src_w > layer->cfg->scanline_rgb[layer->channel] &&
 	    (src_w != drm_rect_width(&new_plane_state->dst) ||
 	     src_h != drm_rect_height(&new_plane_state->dst) ||
@@ -271,6 +299,15 @@ static const struct sun8i_shadow_region ui_regions[] = {
 	{ }
 };
 
+static const struct sun8i_shadow_region de33_ui_regions[] = {
+	{ SUN8I_MIXER_CHAN_UI_LAYER_ATTR(0), 8 },
+	/* fill color, high addresses and overlay size */
+	{ 0x80, 3 },
+	/* coarse scaling */
+	{ 0xe0, 7 },
+	{ }
+};
+
 struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 					    enum drm_plane_type type,
 					    int index, int phy_index,
@@ -295,7 +332,9 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 
 	ch_base = sun8i_channel_base(layer);
 	layer->layer_shadow = sun8i_shadow_add_block(shadow, reg_base + ch_base,
-						     0x100, ui_regions);
+						     0x100,
+						     layer->cfg->de_type == SUN8I_MIXER_DE33 ?
+						     de33_ui_regions : ui_regions);
 	if (!layer->layer_shadow)
 		return ERR_PTR(-ENOMEM);
 
