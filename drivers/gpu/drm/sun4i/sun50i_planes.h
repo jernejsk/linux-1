@@ -32,6 +32,7 @@ struct sun50i_planes {
 	struct regmap				*mapping;
 	const struct sun50i_planes_quirks	*quirks;
 	void __iomem				*base;
+	u32					reg_offset;
 };
 
 struct drm_plane **

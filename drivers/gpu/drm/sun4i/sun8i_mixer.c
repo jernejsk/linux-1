@@ -426,7 +426,8 @@ static struct drm_plane **sun8i_layers_init(struct drm_device *drm,
 
 		layer = sun8i_vi_layer_init_one(drm, type, i, i, plane_cnt,
 						&mixer->cfg->lay_cfg,
-						mixer->shadow, mixer->base);
+						mixer->shadow, mixer->base,
+						mixer->reg_offset);
 		if (IS_ERR(layer)) {
 			dev_err(drm->dev,
 				"Couldn't initialize overlay plane\n");
@@ -448,7 +449,8 @@ static struct drm_plane **sun8i_layers_init(struct drm_device *drm,
 		layer = sun8i_ui_layer_init_one(drm, type, index, index,
 						plane_cnt,
 						&mixer->cfg->lay_cfg,
-						mixer->shadow, mixer->base);
+						mixer->shadow, mixer->base,
+						mixer->reg_offset);
 		if (IS_ERR(layer)) {
 			dev_err(drm->dev, "Couldn't initialize %s plane\n",
 				i ? "overlay" : "primary");
@@ -557,7 +559,8 @@ static int sun8i_mixer_init(struct sun8i_mixer *mixer)
 	int plane_cnt, i;
 
 	mixer->blender_shadow = sun8i_shadow_add_block(mixer->shadow,
-						       mixer->base + base, 0x104,
+						       mixer->base + base,
+						       mixer->reg_offset + base, 0x104,
 						       mixer->cfg->de_type == SUN8I_MIXER_DE2 ?
 						       sun8i_de2_blender_regions :
 						       sun8i_blender_regions);
@@ -570,7 +573,7 @@ static int sun8i_mixer_init(struct sun8i_mixer *mixer)
 		writel(1, mixer->top + SUN50I_MIXER_GLOBAL_CLK);
 	} else {
 		mixer->global_shadow = sun8i_shadow_add_block(mixer->shadow,
-							      mixer->base, 0x10,
+							      mixer->base, 0, 0x10,
 							      sun8i_global_regions);
 		if (!mixer->global_shadow)
 			return -ENOMEM;
@@ -706,6 +709,12 @@ static int sun8i_mixer_bind(struct device *dev, struct device *master,
 		mixer->top = devm_platform_ioremap_resource_byname(pdev, "top");
 		if (IS_ERR(mixer->top))
 			return PTR_ERR(mixer->top);
+
+		ret = sun8i_shadow_reg_offset(dev->of_node, 0,
+					      &mixer->reg_offset);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "Couldn't get register offset\n");
 	}
 
 	mixer->reset = devm_reset_control_get(dev, NULL);

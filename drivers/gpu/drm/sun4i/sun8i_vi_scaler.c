@@ -871,11 +871,12 @@ static u32 sun8i_vi_scaler_base(struct sun8i_layer *layer)
 }
 
 int sun8i_vi_scaler_init(struct sun8i_layer *layer, struct sun8i_shadow *shadow,
-			 void __iomem *reg_base)
+			 void __iomem *reg_base, u32 reg_offset_base)
 {
 	u32 base = sun8i_vi_scaler_base(layer);
 
-	layer->scaler_shadow = sun8i_shadow_add_block(shadow, reg_base + base, 0x880,
+	layer->scaler_shadow = sun8i_shadow_add_block(shadow, reg_base + base,
+						      reg_offset_base + base, 0x880,
 						      sun8i_vi_scaler_regions);
 
 	return layer->scaler_shadow ? 0 : -ENOMEM;

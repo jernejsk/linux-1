@@ -100,12 +100,14 @@ sun50i_planes_setup(struct device *dev, struct drm_device *drm,
 			layer = sun8i_vi_layer_init_one(drm, type, i, phy_ch,
 							map->num_ch,
 							&quirks->cfg, shadow,
-							planes->base);
+							planes->base,
+							planes->reg_offset);
 		else
 			layer = sun8i_ui_layer_init_one(drm, type, i, phy_ch,
 							map->num_ch,
 							&quirks->cfg, shadow,
-							planes->base);
+							planes->base,
+							planes->reg_offset);
 
 		if (IS_ERR(layer))
 			return ERR_PTR(dev_err_probe(drm->dev, PTR_ERR(layer),
@@ -155,6 +157,7 @@ static int sun50i_planes_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct sun50i_planes *planes;
 	struct device_node *np;
+	int ret;
 
 	planes = devm_kzalloc(dev, sizeof(*planes), GFP_KERNEL);
 	if (!planes)
@@ -191,6 +194,11 @@ static int sun50i_planes_probe(struct platform_device *pdev)
 	planes->base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(planes->base))
 		return PTR_ERR(planes->base);
+
+	ret = sun8i_shadow_reg_offset(dev->of_node, 0, &planes->reg_offset);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "Couldn't get register offset\n");
 
 	sun50i_planes_init_mapping(planes);
 

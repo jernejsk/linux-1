@@ -232,6 +232,7 @@ struct sun8i_mixer {
 	struct sun8i_shadow		*shadow;
 	struct sun8i_shadow_block		*global_shadow;
 	struct sun8i_shadow_block		*blender_shadow;
+	u32				reg_offset;
 	void __iomem			*base;
 	void __iomem			*top;
 

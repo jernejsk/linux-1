@@ -75,7 +75,7 @@
 
 void sun8i_vi_scaler_disable(struct sun8i_layer *layer);
 int sun8i_vi_scaler_init(struct sun8i_layer *layer, struct sun8i_shadow *shadow,
-			 void __iomem *reg_base);
+			 void __iomem *reg_base, u32 reg_offset_base);
 void sun8i_vi_scaler_coarse(struct sun8i_layer *layer,
 			    const struct drm_plane_state *state, bool yuv,
 			    u32 *src_w, u32 *src_h, u32 dst_w, u32 dst_h);

@@ -8,6 +8,8 @@
 #include <linux/device.h>
 #include <linux/io.h>
 #include <linux/list.h>
+#include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/string.h>
 
 #include "sun8i_shadow.h"
@@ -33,6 +35,33 @@ struct sun8i_shadow {
 	struct list_head blocks;
 	bool dirty;
 };
+
+/*
+ * Get the offset of a register range inside the display engine, which is
+ * described by the parent bus node.
+ */
+int sun8i_shadow_reg_offset(struct device_node *np, unsigned int index,
+			    u32 *offset)
+{
+	struct device_node *bus __free(device_node) = of_get_parent(np);
+	struct resource res, bus_res;
+	int ret;
+
+	ret = of_address_to_resource(np, index, &res);
+	if (ret)
+		return ret;
+
+	ret = of_address_to_resource(bus, 0, &bus_res);
+	if (ret)
+		return ret;
+
+	if (res.start < bus_res.start || res.end > bus_res.end)
+		return -EINVAL;
+
+	*offset = res.start - bus_res.start;
+
+	return 0;
+}
 
 struct sun8i_shadow *sun8i_shadow_init(struct device *dev)
 {
@@ -96,7 +125,7 @@ void sun8i_shadow_flush(struct sun8i_shadow *shadow)
 
 struct sun8i_shadow_block *
 sun8i_shadow_add_block(struct sun8i_shadow *shadow, void __iomem *base,
-		       unsigned int size,
+		       u32 reg_offset, unsigned int size,
 		       const struct sun8i_shadow_region *regions)
 {
 	const struct sun8i_shadow_region *region;

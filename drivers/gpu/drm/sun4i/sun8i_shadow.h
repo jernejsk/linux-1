@@ -7,6 +7,7 @@
 #include <linux/types.h>
 
 struct device;
+struct device_node;
 struct sun8i_shadow;
 struct sun8i_shadow_block;
 
@@ -17,13 +18,15 @@ struct sun8i_shadow_region {
 };
 
 struct sun8i_shadow *sun8i_shadow_init(struct device *dev);
+int sun8i_shadow_reg_offset(struct device_node *np, unsigned int index,
+			    u32 *offset);
 bool sun8i_shadow_dirty(struct sun8i_shadow *shadow);
 void sun8i_shadow_flush(struct sun8i_shadow *shadow);
 void sun8i_shadow_invalidate(struct sun8i_shadow *shadow);
 
 struct sun8i_shadow_block *
 sun8i_shadow_add_block(struct sun8i_shadow *shadow, void __iomem *base,
-		       unsigned int size,
+		       u32 reg_offset, unsigned int size,
 		       const struct sun8i_shadow_region *regions);
 void sun8i_shadow_write(struct sun8i_shadow_block *block,
 			unsigned int reg, u32 value);

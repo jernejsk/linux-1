@@ -314,7 +314,8 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 					    int plane_cnt,
 					    const struct sun8i_layer_cfg *cfg,
 					    struct sun8i_shadow *shadow,
-					    void __iomem *reg_base)
+					    void __iomem *reg_base,
+					    u32 reg_offset)
 {
 	struct sun8i_layer *layer;
 	u32 ch_base;
@@ -332,7 +333,7 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 
 	ch_base = sun8i_channel_base(layer);
 	layer->layer_shadow = sun8i_shadow_add_block(shadow, reg_base + ch_base,
-						     0x100,
+						     reg_offset + ch_base, 0x100,
 						     layer->cfg->de_type == SUN8I_MIXER_DE33 ?
 						     de33_ui_regions : ui_regions);
 	if (!layer->layer_shadow)
@@ -340,9 +341,11 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 
 	if (layer->cfg->scaler_type[phy_index] != SUN8I_SCALER_NONE) {
 		if (layer->cfg->de_type == SUN8I_MIXER_DE33)
-			ret = sun8i_vi_scaler_init(layer, shadow, reg_base);
+			ret = sun8i_vi_scaler_init(layer, shadow, reg_base,
+						   reg_offset);
 		else
-			ret = sun8i_ui_scaler_init(layer, shadow, reg_base);
+			ret = sun8i_ui_scaler_init(layer, shadow, reg_base,
+						   reg_offset);
 		if (ret)
 			return ERR_PTR(ret);
 	}

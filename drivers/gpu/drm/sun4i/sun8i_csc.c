@@ -41,7 +41,7 @@ static const u32 ccsc_base[][2] = {
 };
 
 int sun8i_csc_init(struct sun8i_layer *layer, struct sun8i_shadow *shadow,
-		   void __iomem *reg_base)
+		   void __iomem *reg_base, u32 reg_offset_base)
 {
 	const struct sun8i_shadow_region *regions;
 	u32 base, size;
@@ -60,8 +60,8 @@ int sun8i_csc_init(struct sun8i_layer *layer, struct sun8i_shadow *shadow,
 		size = 0x40;
 	}
 
-	layer->csc_shadow = sun8i_shadow_add_block(shadow, reg_base + base, size,
-						   regions);
+	layer->csc_shadow = sun8i_shadow_add_block(shadow, reg_base + base,
+						   reg_offset_base + base, size, regions);
 
 	return layer->csc_shadow ? 0 : -ENOMEM;
 }

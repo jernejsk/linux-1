@@ -57,5 +57,6 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 					    int plane_cnt,
 					    const struct sun8i_layer_cfg *cfg,
 					    struct sun8i_shadow *shadow,
-					    void __iomem *reg_base);
+					    void __iomem *reg_base,
+					    u32 reg_offset);
 #endif /* _SUN8I_UI_LAYER_H_ */
