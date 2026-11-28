@@ -19,6 +19,7 @@
  */
 struct sun8i_shadow_block {
 	struct list_head node;
+	struct sun8i_shadow *shadow;
 	void __iomem *base;
 	void *mem;
 	unsigned int size;
@@ -30,6 +31,7 @@ struct sun8i_shadow_block {
 struct sun8i_shadow {
 	struct device *dev;
 	struct list_head blocks;
+	bool dirty;
 };
 
 struct sun8i_shadow *sun8i_shadow_init(struct device *dev)
@@ -59,6 +61,23 @@ static void sun8i_shadow_write_block(struct sun8i_shadow_block *block,
 					 region->count);
 }
 
+/* Returns true if any region has changed since the last flush. */
+bool sun8i_shadow_dirty(struct sun8i_shadow *shadow)
+{
+	return shadow->dirty;
+}
+
+/* Make the next flush write all regions. */
+void sun8i_shadow_invalidate(struct sun8i_shadow *shadow)
+{
+	struct sun8i_shadow_block *block;
+
+	list_for_each_entry(block, &shadow->blocks, node)
+		block->dirty = ~0;
+
+	shadow->dirty = true;
+}
+
 /* Write all changed regions to the hardware */
 void sun8i_shadow_flush(struct sun8i_shadow *shadow)
 {
@@ -71,6 +90,8 @@ void sun8i_shadow_flush(struct sun8i_shadow *shadow)
 		sun8i_shadow_write_block(block, block->dirty);
 		block->dirty = 0;
 	}
+
+	shadow->dirty = false;
 }
 
 struct sun8i_shadow_block *
@@ -99,11 +120,13 @@ sun8i_shadow_add_block(struct sun8i_shadow *shadow, void __iomem *base,
 	if (!block->mem)
 		return NULL;
 
+	block->shadow = shadow;
 	block->base = base;
 	block->size = size;
 	block->regions = regions;
 	/* The hardware state is unknown, write everything the first time. */
 	block->dirty = GENMASK(count - 1, 0);
+	shadow->dirty = true;
 	list_add_tail(&block->node, &shadow->blocks);
 
 	return block;
@@ -124,6 +147,7 @@ static void sun8i_shadow_mark_dirty(struct sun8i_shadow_block *block,
 	/* Registers outside of regions would never reach the hardware. */
 	WARN_ON_ONCE(!dirty);
 	block->dirty |= dirty;
+	block->shadow->dirty = true;
 }
 
 void sun8i_shadow_write(struct sun8i_shadow_block *block,

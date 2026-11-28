@@ -227,6 +227,10 @@ struct sun8i_mixer {
 	struct sun8i_shadow_block		*blender_shadow;
 	void __iomem			*base;
 	void __iomem			*top;
+
+	/* protected by the DRM event lock */
+	bool				update_pending;
+	bool				update_late;
 };
 
 enum {

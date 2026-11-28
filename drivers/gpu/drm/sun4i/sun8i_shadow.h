@@ -17,7 +17,9 @@ struct sun8i_shadow_region {
 };
 
 struct sun8i_shadow *sun8i_shadow_init(struct device *dev);
+bool sun8i_shadow_dirty(struct sun8i_shadow *shadow);
 void sun8i_shadow_flush(struct sun8i_shadow *shadow);
+void sun8i_shadow_invalidate(struct sun8i_shadow *shadow);
 
 struct sun8i_shadow_block *
 sun8i_shadow_add_block(struct sun8i_shadow *shadow, void __iomem *base,

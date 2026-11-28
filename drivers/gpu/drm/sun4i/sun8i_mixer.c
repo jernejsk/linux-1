@@ -278,10 +278,27 @@ int sun8i_mixer_drm_format_to_hw(u32 format, u32 *hw_format)
 	return -EINVAL;
 }
 
+/*
+ * Copy staged registers to the hardware. Not all of them are double
+ * buffered, so this is safe only in the start delay period or while the
+ * engine is disabled.
+ */
+static void sun8i_mixer_write_regs(struct sun8i_mixer *mixer)
+{
+	sun8i_shadow_flush(mixer->shadow);
+
+	/* Latch double buffered registers at the start of the next frame. */
+	if (mixer->cfg->de_type != SUN8I_MIXER_DE33)
+		writel(SUN8I_MIXER_GLOBAL_DBUFF_ENABLE,
+		       mixer->base + SUN8I_MIXER_GLOBAL_DBUFF);
+}
+
 static void sun8i_mixer_commit(struct sunxi_engine *engine,
 			       struct drm_crtc *crtc,
 			       struct drm_atomic_commit *state)
 {
+	struct drm_crtc_state *crtc_state = drm_atomic_get_new_crtc_state(state,
+									  crtc);
 	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
 	struct drm_plane_state *plane_state;
 	struct drm_plane *plane;
@@ -333,11 +350,57 @@ static void sun8i_mixer_commit(struct sunxi_engine *engine,
 			   SUN8I_MIXER_BLEND_PIPE_CTL,
 			   pipe_en | SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
 
-	sun8i_shadow_flush(mixer->shadow);
+	/*
+	 * Hardware state is not known and no frame is shown yet which could
+	 * be disturbed.
+	 */
+	if (drm_atomic_crtc_needs_modeset(crtc_state)) {
+		sun8i_shadow_invalidate(mixer->shadow);
+		sun8i_mixer_write_regs(mixer);
+	}
+}
 
-	if (mixer->cfg->de_type != SUN8I_MIXER_DE33)
-		writel(SUN8I_MIXER_GLOBAL_DBUFF_ENABLE,
-		       mixer->base + SUN8I_MIXER_GLOBAL_DBUFF);
+/*
+ * Make the staged registers take effect at the next vblank. Called with
+ * the DRM event lock held.
+ */
+static void sun8i_mixer_arm(struct sunxi_engine *engine, bool in_start_delay)
+{
+	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
+
+	if (!sun8i_shadow_dirty(mixer->shadow))
+		return;
+
+	mixer->update_pending = true;
+	mixer->update_late = false;
+}
+
+/*
+ * Called from the vblank interrupt with the DRM event lock held. Returns
+ * true if no armed update is left.
+ */
+static bool sun8i_mixer_vblank(struct sunxi_engine *engine, bool in_time)
+{
+	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
+
+	if (!mixer->update_pending)
+		return true;
+
+	/*
+	 * Not all registers are double buffered, so they may be written only
+	 * in the start delay period. If the interrupt was served too late for
+	 * that, try again at the next vblank. Give up after one attempt, a
+	 * late update is better than none.
+	 */
+	if (!in_time && !mixer->update_late) {
+		mixer->update_late = true;
+		return false;
+	}
+
+	sun8i_mixer_write_regs(mixer);
+	mixer->update_pending = false;
+
+	return true;
 }
 
 static struct drm_plane **sun8i_layers_init(struct drm_device *drm,
@@ -454,12 +517,16 @@ static void sun8i_mixer_mode_set(struct sunxi_engine *engine,
 
 static const struct sunxi_engine_ops sun8i_engine_ops = {
 	.commit		= sun8i_mixer_commit,
+	.arm		= sun8i_mixer_arm,
+	.vblank		= sun8i_mixer_vblank,
 	.layers_init	= sun8i_layers_init,
 	.mode_set	= sun8i_mixer_mode_set,
 };
 
 static const struct sunxi_engine_ops sun50i_engine_ops = {
 	.commit		= sun8i_mixer_commit,
+	.arm		= sun8i_mixer_arm,
+	.vblank		= sun8i_mixer_vblank,
 	.layers_init	= sun50i_layers_init,
 	.mode_set	= sun8i_mixer_mode_set,
 };
