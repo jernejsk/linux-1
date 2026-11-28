@@ -17,12 +17,14 @@ struct sun8i_shadow_region {
 	unsigned int count;
 };
 
-struct sun8i_shadow *sun8i_shadow_init(struct device *dev);
+struct sun8i_shadow *sun8i_shadow_init(struct device *dev, void __iomem *rcq,
+				       void __iomem *rcq_status);
 int sun8i_shadow_reg_offset(struct device_node *np, unsigned int index,
 			    u32 *offset);
 bool sun8i_shadow_dirty(struct sun8i_shadow *shadow);
 void sun8i_shadow_flush(struct sun8i_shadow *shadow);
 void sun8i_shadow_invalidate(struct sun8i_shadow *shadow);
+bool sun8i_shadow_done(struct sun8i_shadow *shadow);
 
 struct sun8i_shadow_block *
 sun8i_shadow_add_block(struct sun8i_shadow *shadow, void __iomem *base,

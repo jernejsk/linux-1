@@ -23,6 +23,7 @@
 
 #define SUN50I_MIXER_GLOBAL_SIZE		0x8
 #define SUN50I_MIXER_GLOBAL_CLK			0xc
+#define SUN50I_MIXER_RCQ_CTL			0x10
 
 #define SUN8I_MIXER_GLOBAL_CTL_RT_EN		BIT(0)
 
@@ -238,6 +239,7 @@ struct sun8i_mixer {
 
 	/* protected by the DRM event lock */
 	bool				update_pending;
+	bool				update_flushed;
 	bool				update_late;
 };
 

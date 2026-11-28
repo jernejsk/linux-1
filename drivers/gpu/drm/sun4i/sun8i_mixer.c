@@ -352,11 +352,14 @@ static void sun8i_mixer_commit(struct sunxi_engine *engine,
 
 	/*
 	 * Hardware state is not known and no frame is shown yet which could
-	 * be disturbed.
+	 * be disturbed. With the register command queue, the whole state
+	 * goes through it like any other update. It must be the only one
+	 * which writes registers.
 	 */
 	if (drm_atomic_crtc_needs_modeset(crtc_state)) {
 		sun8i_shadow_invalidate(mixer->shadow);
-		sun8i_mixer_write_regs(mixer);
+		if (mixer->cfg->de_type != SUN8I_MIXER_DE33)
+			sun8i_mixer_write_regs(mixer);
 	}
 }
 
@@ -372,7 +375,22 @@ static void sun8i_mixer_arm(struct sunxi_engine *engine, bool in_start_delay)
 		return;
 
 	mixer->update_pending = true;
+	mixer->update_flushed = false;
 	mixer->update_late = false;
+
+	/*
+	 * The register command queue takes the update at the start of the
+	 * next frame, without help of the vblank interrupt. Hand it over
+	 * right away, unless scanout is in the start delay period. In that
+	 * case the frame before the one this update belongs to did not start
+	 * yet. Right after that period the queue is busy for a few lines
+	 * with the previous update and must be left alone too.
+	 */
+	if (mixer->cfg->de_type == SUN8I_MIXER_DE33 && !in_start_delay &&
+	    sun8i_shadow_done(mixer->shadow)) {
+		sun8i_shadow_flush(mixer->shadow);
+		mixer->update_flushed = true;
+	}
 }
 
 /*
@@ -386,18 +404,39 @@ static bool sun8i_mixer_vblank(struct sunxi_engine *engine, bool in_time)
 	if (!mixer->update_pending)
 		return true;
 
+	if (mixer->cfg->de_type == SUN8I_MIXER_DE33 &&
+	    !mixer->update_flushed) {
+		/*
+		 * The queue is still busy with the previous update. Try
+		 * again at the next vblank, once.
+		 */
+		if (!sun8i_shadow_done(mixer->shadow) && !mixer->update_late) {
+			mixer->update_late = true;
+			return false;
+		}
+
+		sun8i_shadow_flush(mixer->shadow);
+		mixer->update_flushed = true;
+	}
+
 	/*
-	 * Not all registers are double buffered, so they may be written only
-	 * in the start delay period. If the interrupt was served too late for
-	 * that, try again at the next vblank. Give up after one attempt, a
-	 * late update is better than none.
+	 * The update must reach the hardware before registers are latched at
+	 * the end of the start delay period. If the interrupt was served too
+	 * late for that, it is still fine if the queue wrote the update at
+	 * the start of the frame. Otherwise the queue does that at the start
+	 * of the following frame and without it, not all registers are double
+	 * buffered, so try again at the next vblank. Give up after one
+	 * attempt, a late update is better than none.
 	 */
-	if (!in_time && !mixer->update_late) {
+	if (!in_time && !mixer->update_late &&
+	    !(mixer->update_flushed && sun8i_shadow_done(mixer->shadow))) {
 		mixer->update_late = true;
 		return false;
 	}
 
-	sun8i_mixer_write_regs(mixer);
+	if (!mixer->update_flushed)
+		sun8i_mixer_write_regs(mixer);
+
 	mixer->update_pending = false;
 
 	return true;
@@ -642,7 +681,7 @@ static int sun8i_mixer_bind(struct device *dev, struct device *master,
 	 * Restrict the DMA mask so that the mixer won't be
 	 * allocated some memory that is too high.
 	 */
-	ret = dma_set_mask(dev, DMA_BIT_MASK(32));
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
 	if (ret) {
 		dev_err(dev, "Cannot do 32-bit DMA.\n");
 		return ret;
@@ -784,7 +823,13 @@ static int sun8i_mixer_bind(struct device *dev, struct device *master,
 			goto err_put_device;
 	}
 
-	mixer->shadow = sun8i_shadow_init(dev);
+	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
+		mixer->shadow = sun8i_shadow_init(dev, mixer->top +
+						  SUN50I_MIXER_RCQ_CTL,
+						  mixer->top +
+						  SUN8I_MIXER_GLOBAL_STATUS);
+	else
+		mixer->shadow = sun8i_shadow_init(dev, NULL, NULL);
 	if (!mixer->shadow) {
 		ret = -ENOMEM;
 		goto err_put_device;
