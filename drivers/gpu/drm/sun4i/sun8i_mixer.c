@@ -39,6 +39,29 @@ struct de2_fmt_info {
 	u32	de2_fmt;
 };
 
+static const struct sun8i_shadow_region sun8i_global_regions[] = {
+	{ SUN8I_MIXER_GLOBAL_CTL, 1 },
+	{ SUN8I_MIXER_GLOBAL_SIZE, 1 },
+	{ }
+};
+
+static const struct sun8i_shadow_region sun8i_blender_regions[] = {
+	{ 0x000, 17 },
+	{ 0x080, 32 },
+	{ 0x100, 1 },
+	{ }
+};
+
+/*
+ * DE2 has no blender CSC control at 0x100 and its blender block wraps
+ * around at 0x100, so writing it would clobber the pipe control register.
+ */
+static const struct sun8i_shadow_region sun8i_de2_blender_regions[] = {
+	{ 0x000, 17 },
+	{ 0x080, 32 },
+	{ }
+};
+
 static const struct de2_fmt_info de2_formats[] = {
 	{
 		.drm_fmt = DRM_FORMAT_ARGB8888,
@@ -260,7 +283,6 @@ static void sun8i_mixer_commit(struct sunxi_engine *engine,
 			       struct drm_atomic_commit *state)
 {
 	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
-	u32 bld_base = sun8i_blender_base(mixer);
 	struct drm_plane_state *plane_state;
 	struct drm_plane *plane;
 	u32 route = 0, pipe_en = 0;
@@ -297,23 +319,25 @@ static void sun8i_mixer_commit(struct sunxi_engine *engine,
 		route |= layer->index << SUN8I_MIXER_BLEND_ROUTE_PIPE_SHIFT(zpos);
 		pipe_en |= SUN8I_MIXER_BLEND_PIPE_CTL_EN(zpos);
 
-		regmap_write(engine->regs,
-			     SUN8I_MIXER_BLEND_ATTR_COORD(bld_base, zpos),
-			     SUN8I_MIXER_COORD(x, y));
-		regmap_write(engine->regs,
-			     SUN8I_MIXER_BLEND_ATTR_INSIZE(bld_base, zpos),
-			     SUN8I_MIXER_SIZE(w, h));
+		sun8i_shadow_write(mixer->blender_shadow,
+				   SUN8I_MIXER_BLEND_ATTR_COORD(zpos),
+				   SUN8I_MIXER_COORD(x, y));
+		sun8i_shadow_write(mixer->blender_shadow,
+				   SUN8I_MIXER_BLEND_ATTR_INSIZE(zpos),
+				   SUN8I_MIXER_SIZE(w, h));
 	}
 
-	regmap_write(engine->regs, SUN8I_MIXER_BLEND_ROUTE(bld_base), route);
-	regmap_write(engine->regs, SUN8I_MIXER_BLEND_PIPE_CTL(bld_base),
-		     pipe_en | SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_ROUTE, route);
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_PIPE_CTL,
+			   pipe_en | SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
 
 	sun8i_shadow_flush(mixer->shadow);
 
 	if (mixer->cfg->de_type != SUN8I_MIXER_DE33)
-		regmap_write(engine->regs, SUN8I_MIXER_GLOBAL_DBUFF,
-			     SUN8I_MIXER_GLOBAL_DBUFF_ENABLE);
+		writel(SUN8I_MIXER_GLOBAL_DBUFF_ENABLE,
+		       mixer->base + SUN8I_MIXER_GLOBAL_DBUFF);
 }
 
 static struct drm_plane **sun8i_layers_init(struct drm_device *drm,
@@ -378,7 +402,6 @@ static struct drm_plane **sun50i_layers_init(struct drm_device *drm,
 					     struct sunxi_engine *engine)
 {
 	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
-	unsigned int base = sun8i_blender_base(mixer);
 	struct drm_plane **planes;
 	int i;
 
@@ -388,9 +411,9 @@ static struct drm_plane **sun50i_layers_init(struct drm_device *drm,
 		return planes;
 
 	for (i = 0; planes[i]; i++)
-		regmap_write(engine->regs,
-			     SUN8I_MIXER_BLEND_MODE(base, i),
-			     SUN8I_MIXER_BLEND_MODE_DEF);
+		sun8i_shadow_write(mixer->blender_shadow,
+				   SUN8I_MIXER_BLEND_MODE(i),
+				   SUN8I_MIXER_BLEND_MODE_DEF);
 
 	return planes;
 }
@@ -399,10 +422,9 @@ static void sun8i_mixer_mode_set(struct sunxi_engine *engine,
 				 const struct drm_display_mode *mode)
 {
 	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
-	u32 bld_base, size, val;
+	u32 size, val;
 	bool interlaced;
 
-	bld_base = sun8i_blender_base(mixer);
 	interlaced = !!(mode->flags & DRM_MODE_FLAG_INTERLACE);
 	size = SUN8I_MIXER_SIZE(mode->hdisplay, mode->vdisplay);
 
@@ -410,18 +432,21 @@ static void sun8i_mixer_mode_set(struct sunxi_engine *engine,
 			 mode->hdisplay, mode->vdisplay);
 
 	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
-		regmap_write(mixer->top_regs, SUN50I_MIXER_GLOBAL_SIZE, size);
+		writel(size, mixer->top + SUN50I_MIXER_GLOBAL_SIZE);
 	else
-		regmap_write(mixer->engine.regs, SUN8I_MIXER_GLOBAL_SIZE, size);
+		sun8i_shadow_write(mixer->global_shadow, SUN8I_MIXER_GLOBAL_SIZE,
+				   size);
 
-	regmap_write(engine->regs, SUN8I_MIXER_BLEND_OUTSIZE(bld_base), size);
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_OUTSIZE, size);
 
 	if (interlaced)
 		val = SUN8I_MIXER_BLEND_OUTCTL_INTERLACED;
 	else
 		val = 0;
 
-	regmap_write(engine->regs, SUN8I_MIXER_BLEND_OUTCTL(bld_base), val);
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_OUTCTL, val);
 
 	DRM_DEBUG_DRIVER("Switching display mixer interlaced mode %s\n",
 			 interlaced ? "on" : "off");
@@ -483,36 +508,48 @@ static int sun8i_mixer_of_get_id(struct device_node *node)
 	return of_ep.id;
 }
 
-static void sun8i_mixer_init(struct sun8i_mixer *mixer)
+static int sun8i_mixer_init(struct sun8i_mixer *mixer)
 {
 	unsigned int base = sun8i_blender_base(mixer);
-	struct regmap *top_regs;
 	int plane_cnt, i;
 
-	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
-		top_regs = mixer->top_regs;
-	else
-		top_regs = mixer->engine.regs;
+	mixer->blender_shadow = sun8i_shadow_add_block(mixer->shadow,
+						       mixer->base + base, 0x104,
+						       mixer->cfg->de_type == SUN8I_MIXER_DE2 ?
+						       sun8i_de2_blender_regions :
+						       sun8i_blender_regions);
+	if (!mixer->blender_shadow)
+		return -ENOMEM;
 
-	/* Enable the mixer */
-	regmap_write(top_regs, SUN8I_MIXER_GLOBAL_CTL,
-		     SUN8I_MIXER_GLOBAL_CTL_RT_EN);
-
-	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
-		regmap_write(top_regs, SUN50I_MIXER_GLOBAL_CLK, 1);
+	if (mixer->cfg->de_type == SUN8I_MIXER_DE33) {
+		writel(SUN8I_MIXER_GLOBAL_CTL_RT_EN,
+		       mixer->top + SUN8I_MIXER_GLOBAL_CTL);
+		writel(1, mixer->top + SUN50I_MIXER_GLOBAL_CLK);
+	} else {
+		mixer->global_shadow = sun8i_shadow_add_block(mixer->shadow,
+							      mixer->base, 0x10,
+							      sun8i_global_regions);
+		if (!mixer->global_shadow)
+			return -ENOMEM;
+		sun8i_shadow_write(mixer->global_shadow, SUN8I_MIXER_GLOBAL_CTL,
+				   SUN8I_MIXER_GLOBAL_CTL_RT_EN);
+	}
 
 	/* Set background color to black */
-	regmap_write(mixer->engine.regs, SUN8I_MIXER_BLEND_BKCOLOR(base),
-		     SUN8I_MIXER_BLEND_COLOR_BLACK);
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_BKCOLOR,
+			   SUN8I_MIXER_BLEND_COLOR_BLACK);
 
 	/*
 	 * Set fill color of bottom plane to black. Generally not needed
 	 * except when VI plane is at bottom (zpos = 0) and enabled.
 	 */
-	regmap_write(mixer->engine.regs, SUN8I_MIXER_BLEND_PIPE_CTL(base),
-		     SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
-	regmap_write(mixer->engine.regs, SUN8I_MIXER_BLEND_ATTR_FCOLOR(base, 0),
-		     SUN8I_MIXER_BLEND_COLOR_BLACK);
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_PIPE_CTL,
+			   SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
+	sun8i_shadow_write(mixer->blender_shadow,
+			   SUN8I_MIXER_BLEND_ATTR_FCOLOR(0),
+			   SUN8I_MIXER_BLEND_COLOR_BLACK);
 
 	/*
 	 * plane_cnt is 0 for DE33. Blend mode will be initialized in
@@ -520,9 +557,9 @@ static void sun8i_mixer_init(struct sun8i_mixer *mixer)
 	 */
 	plane_cnt = mixer->cfg->vi_num + mixer->cfg->ui_num;
 	for (i = 0; i < plane_cnt; i++)
-		regmap_write(mixer->engine.regs,
-			     SUN8I_MIXER_BLEND_MODE(base, i),
-			     SUN8I_MIXER_BLEND_MODE_DEF);
+		sun8i_shadow_write(mixer->blender_shadow,
+				   SUN8I_MIXER_BLEND_MODE(i),
+				   SUN8I_MIXER_BLEND_MODE_DEF);
 
 	/*
 	 * Enable all CSC units by default, same as in vendor driver. It
@@ -532,13 +569,15 @@ static void sun8i_mixer_init(struct sun8i_mixer *mixer)
 	 */
 	if (mixer->cfg->de_type == SUN8I_MIXER_DE3) {
 		sun8i_de3_ccsc_init(mixer->engine.regs);
-		regmap_write(mixer->engine.regs,
-			     SUN50I_MIXER_BLEND_CSC_CTL(DE3_BLD_BASE),
-			     SUN50I_MIXER_BLEND_CSC_CTL_EN(0) |
-			     SUN50I_MIXER_BLEND_CSC_CTL_EN(1) |
-			     SUN50I_MIXER_BLEND_CSC_CTL_EN(2) |
-			     SUN50I_MIXER_BLEND_CSC_CTL_EN(3));
+		sun8i_shadow_write(mixer->blender_shadow,
+				   SUN50I_MIXER_BLEND_CSC_CTL,
+				   SUN50I_MIXER_BLEND_CSC_CTL_EN(0) |
+				   SUN50I_MIXER_BLEND_CSC_CTL_EN(1) |
+				   SUN50I_MIXER_BLEND_CSC_CTL_EN(2) |
+				   SUN50I_MIXER_BLEND_CSC_CTL_EN(3));
 	}
+
+	return 0;
 }
 
 static int sun8i_mixer_bind(struct device *dev, struct device *master,
@@ -747,7 +786,11 @@ static int sun8i_mixer_bind(struct device *dev, struct device *master,
 		regmap_write(mixer->engine.regs, SUN8I_MIXER_DCSC_EN, 0);
 	}
 
-	sun8i_mixer_init(mixer);
+	ret = sun8i_mixer_init(mixer);
+	if (ret) {
+		list_del(&mixer->engine.list);
+		goto err_put_device;
+	}
 
 	return 0;
 

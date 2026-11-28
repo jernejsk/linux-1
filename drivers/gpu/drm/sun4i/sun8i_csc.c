@@ -167,7 +167,8 @@ static const u32 identity_de3[12] = {
 
 static void sun8i_de3_ccsc_set_identity(struct regmap *map, int layer)
 {
-	u32 addr = SUN50I_MIXER_BLEND_CSC_COEFF(DE3_BLD_BASE, layer, 0);
+	u32 addr = DE3_BLD_BASE +
+		   SUN50I_MIXER_BLEND_CSC_COEFF(layer, 0);
 
 	regmap_bulk_write(map, addr, identity_de3, ARRAY_SIZE(identity_de3));
 }
