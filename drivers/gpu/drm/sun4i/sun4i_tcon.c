@@ -800,13 +800,18 @@ static void sun4i_tcon_finish_page_flip(struct drm_device *dev,
 	unsigned long flags;
 
 	spin_lock_irqsave(&dev->event_lock, flags);
-	if (scrtc->event) {
-		drm_crtc_send_vblank_event(&scrtc->crtc, scrtc->event);
+	if (scrtc->flip_pending) {
+		if (scrtc->event)
+			drm_crtc_send_vblank_event(&scrtc->crtc, scrtc->event);
 		drm_crtc_vblank_put(&scrtc->crtc);
 		scrtc->event = NULL;
+		scrtc->flip_pending = false;
 	}
 	spin_unlock_irqrestore(&dev->event_lock, flags);
 }
+
+/* Time which a display engine may need to update its registers */
+#define SUN4I_TCON_UPDATE_TIME_NS	50000
 
 static irqreturn_t sun4i_tcon_handler(int irq, void *private)
 {
@@ -815,6 +820,8 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
 	struct sun4i_crtc *scrtc = tcon->crtc;
 	struct sunxi_engine *engine = scrtc->engine;
 	unsigned int status;
+	unsigned long flags;
+	bool done = true;
 
 	regmap_read(tcon->regs, SUN4I_TCON_GINT0_REG, &status);
 
@@ -823,8 +830,20 @@ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
 			SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT)))
 		return IRQ_NONE;
 
+	/* The engine may update its registers before they are latched. */
+	if (engine->ops->vblank) {
+		bool in_time;
+
+		spin_lock_irqsave(&drm->event_lock, flags);
+		in_time = sun4i_tcon_in_start_delay(tcon,
+						    SUN4I_TCON_UPDATE_TIME_NS);
+		done = engine->ops->vblank(engine, in_time);
+		spin_unlock_irqrestore(&drm->event_lock, flags);
+	}
+
 	drm_crtc_handle_vblank(&scrtc->crtc);
-	sun4i_tcon_finish_page_flip(drm, scrtc);
+	if (done)
+		sun4i_tcon_finish_page_flip(drm, scrtc);
 
 	/* Acknowledge the interrupt */
 	regmap_update_bits(tcon->regs, SUN4I_TCON_GINT0_REG,

@@ -65,6 +65,38 @@ struct sunxi_engine_ops {
 		       struct drm_atomic_commit *state);
 
 	/**
+	 * @arm:
+	 *
+	 * This callback makes the configuration prepared by @commit take
+	 * effect at the next vblank. It is called with the DRM event lock
+	 * held, right before the page flip event is handed over to the
+	 * vblank interrupt.
+	 *
+	 * @in_start_delay tells if scanout is in the start delay period,
+	 * between vsync and the moment the engine latches its registers.
+	 * Anything given to the hardware at that time takes effect one
+	 * frame before the vblank interrupt completes the page flip.
+	 *
+	 * This function is optional.
+	 */
+	void (*arm)(struct sunxi_engine *engine, bool in_start_delay);
+
+	/**
+	 * @vblank:
+	 *
+	 * This callback is run from the vblank interrupt with the DRM event
+	 * lock held. It returns true if the engine has no armed update left,
+	 * which means that the pending page flip is complete.
+	 *
+	 * @in_time tells if the interrupt is served early enough in the
+	 * start delay period to update registers before the engine latches
+	 * them.
+	 *
+	 * This function is optional.
+	 */
+	bool (*vblank)(struct sunxi_engine *engine, bool in_time);
+
+	/**
 	 * @layers_init:
 	 *
 	 * This callback is used to allocate, initialize and register

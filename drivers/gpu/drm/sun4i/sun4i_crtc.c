@@ -66,18 +66,7 @@ static void sun4i_crtc_atomic_begin(struct drm_crtc *crtc,
 	struct drm_crtc_state *old_state = drm_atomic_get_old_crtc_state(state,
 									 crtc);
 	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
-	struct drm_device *dev = crtc->dev;
 	struct sunxi_engine *engine = scrtc->engine;
-	unsigned long flags;
-
-	if (crtc->state->event) {
-		WARN_ON(drm_crtc_vblank_get(crtc) != 0);
-
-		spin_lock_irqsave(&dev->event_lock, flags);
-		scrtc->event = crtc->state->event;
-		spin_unlock_irqrestore(&dev->event_lock, flags);
-		crtc->state->event = NULL;
-	}
 
 	if (engine->ops->atomic_begin)
 		engine->ops->atomic_begin(engine, old_state);
@@ -88,21 +77,36 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
 {
 	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
 	struct drm_pending_vblank_event *event = crtc->state->event;
+	struct sunxi_engine *engine = scrtc->engine;
 
 	DRM_DEBUG_DRIVER("Committing plane changes\n");
 
-	sunxi_engine_commit(scrtc->engine, crtc, state);
+	sunxi_engine_commit(engine, crtc, state);
+
+	crtc->state->event = NULL;
+
+	/*
+	 * Arm the update and hand the event over to the vblank interrupt in
+	 * one step, so the interrupt which latches the update is also the
+	 * one which sends the event.
+	 */
+	spin_lock_irq(&crtc->dev->event_lock);
+
+	if (engine->ops->arm)
+		engine->ops->arm(engine,
+				 sun4i_tcon_in_start_delay(scrtc->tcon, 0));
+
+	if (!scrtc->flip_pending && drm_crtc_vblank_get(crtc) == 0)
+		scrtc->flip_pending = true;
 
 	if (event) {
-		crtc->state->event = NULL;
-
-		spin_lock_irq(&crtc->dev->event_lock);
-		if (drm_crtc_vblank_get(crtc) == 0)
-			drm_crtc_arm_vblank_event(crtc, event);
+		if (scrtc->flip_pending && !scrtc->event)
+			scrtc->event = event;
 		else
 			drm_crtc_send_vblank_event(crtc, event);
-		spin_unlock_irq(&crtc->dev->event_lock);
 	}
+
+	spin_unlock_irq(&crtc->dev->event_lock);
 }
 
 static void sun4i_crtc_atomic_disable(struct drm_crtc *crtc,
@@ -117,13 +121,23 @@ static void sun4i_crtc_atomic_disable(struct drm_crtc *crtc,
 
 	sun4i_tcon_set_status(scrtc->tcon, encoder, false);
 
-	if (crtc->state->event && !crtc->state->active) {
-		spin_lock_irq(&crtc->dev->event_lock);
-		drm_crtc_send_vblank_event(crtc, crtc->state->event);
-		spin_unlock_irq(&crtc->dev->event_lock);
+	spin_lock_irq(&crtc->dev->event_lock);
 
+	/* No vblank interrupt will complete a flip which is still pending. */
+	if (scrtc->flip_pending) {
+		if (scrtc->event)
+			drm_crtc_send_vblank_event(crtc, scrtc->event);
+		drm_crtc_vblank_put(crtc);
+		scrtc->event = NULL;
+		scrtc->flip_pending = false;
+	}
+
+	if (crtc->state->event && !crtc->state->active) {
+		drm_crtc_send_vblank_event(crtc, crtc->state->event);
 		crtc->state->event = NULL;
 	}
+
+	spin_unlock_irq(&crtc->dev->event_lock);
 }
 
 static void sun4i_crtc_atomic_enable(struct drm_crtc *crtc,
