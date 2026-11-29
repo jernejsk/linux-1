@@ -236,6 +236,14 @@ void sun4i_tcon_enable_vblank(struct sun4i_tcon *tcon, bool enable)
 	if (enable)
 		val = mask;
 
+	/*
+	 * Status flags are set while interrupts are disabled too. Clear
+	 * them, so a stale one doesn't raise the interrupt right away.
+	 */
+	mask |= SUN4I_TCON_GINT0_VBLANK_INT(0) |
+		SUN4I_TCON_GINT0_VBLANK_INT(1) |
+		SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT;
+
 	regmap_update_bits(tcon->regs, SUN4I_TCON_GINT0_REG, mask, val);
 }
 EXPORT_SYMBOL(sun4i_tcon_enable_vblank);
