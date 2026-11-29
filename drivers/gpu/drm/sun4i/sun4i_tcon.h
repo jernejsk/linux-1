@@ -193,6 +193,10 @@
 #define SUN4I_TCON0_CPU_TRI2_START_DELAY(delay)		(((delay) & 0xffff) << 16)
 #define SUN4I_TCON0_CPU_TRI2_TRANS_START_SET(set)	((set) & 0xfff)
 
+#define SUN4I_TCON_DEBUG_REG			0xfc
+#define SUN4I_TCON_DEBUG_TCON0_LINE_MASK		GENMASK(27, 16)
+#define SUN4I_TCON_DEBUG_TCON1_LINE_MASK		GENMASK(11, 0)
+
 #define SUN4I_TCON_SAFE_PERIOD_REG		0x1f0
 #define SUN4I_TCON_SAFE_PERIOD_NUM(num)			(((num) & 0xfff) << 16)
 #define SUN4I_TCON_SAFE_PERIOD_MODE(mode)		((mode) & 0x3)
@@ -284,6 +288,11 @@ struct sun4i_tcon {
 
 	int				id;
 
+	/* Scanout timing of the current mode */
+	unsigned int			channel;
+	unsigned int			start_delay;
+	unsigned int			line_ns;
+
 	/* TCON list management */
 	struct list_head		list;
 };
@@ -292,6 +301,7 @@ struct drm_bridge *sun4i_tcon_find_bridge(struct device_node *node);
 struct drm_panel *sun4i_tcon_find_panel(struct device_node *node);
 
 void sun4i_tcon_enable_vblank(struct sun4i_tcon *tcon, bool enable);
+bool sun4i_tcon_in_start_delay(struct sun4i_tcon *tcon, unsigned int margin_ns);
 void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
 			 const struct drm_encoder *encoder,
 			 const struct drm_display_mode *mode);

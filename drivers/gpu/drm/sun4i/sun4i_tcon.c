@@ -6,8 +6,10 @@
  * Maxime Ripard <maxime.ripard@free-electrons.com>
  */
 
+#include <linux/bitfield.h>
 #include <linux/component.h>
 #include <linux/ioport.h>
+#include <linux/math64.h>
 #include <linux/media-bus-format.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -247,6 +249,39 @@ void sun4i_tcon_enable_vblank(struct sun4i_tcon *tcon, bool enable)
 	regmap_update_bits(tcon->regs, SUN4I_TCON_GINT0_REG, mask, val);
 }
 EXPORT_SYMBOL(sun4i_tcon_enable_vblank);
+
+/**
+ * sun4i_tcon_in_start_delay - check if scanout is in the start delay period
+ * @tcon: TCON to check
+ * @margin_ns: time which must be left until the end of the period
+ *
+ * The start delay period begins with vsync, where the vblank interrupt is
+ * raised, and ends when the display engine starts to process the next frame.
+ * Display engine registers are latched at its end.
+ *
+ * Returns: true if scanout is in the start delay period and at least
+ * @margin_ns is left until its end.
+ */
+bool sun4i_tcon_in_start_delay(struct sun4i_tcon *tcon, unsigned int margin_ns)
+{
+	unsigned int line, margin;
+	u32 val;
+
+	/* No mode was set yet */
+	if (!tcon->line_ns)
+		return false;
+
+	regmap_read(tcon->regs, SUN4I_TCON_DEBUG_REG, &val);
+	if (tcon->channel)
+		line = FIELD_GET(SUN4I_TCON_DEBUG_TCON1_LINE_MASK, val);
+	else
+		line = FIELD_GET(SUN4I_TCON_DEBUG_TCON0_LINE_MASK, val);
+
+	margin = DIV_ROUND_UP(margin_ns, tcon->line_ns);
+
+	return line + margin < tcon->start_delay;
+}
+EXPORT_SYMBOL(sun4i_tcon_in_start_delay);
 
 /*
  * This function is a helper for TCON output muxing. The TCON output
@@ -721,6 +756,19 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
 			 const struct drm_encoder *encoder,
 			 const struct drm_display_mode *mode)
 {
+	switch (encoder->encoder_type) {
+	case DRM_MODE_ENCODER_TVDAC:
+	case DRM_MODE_ENCODER_TMDS:
+		tcon->channel = 1;
+		break;
+	default:
+		tcon->channel = 0;
+	}
+
+	tcon->start_delay = sun4i_tcon_get_clk_delay(mode, tcon->channel);
+	tcon->line_ns = div_u64((u64)mode->htotal * NSEC_PER_MSEC,
+				mode->clock);
+
 	switch (encoder->encoder_type) {
 	case DRM_MODE_ENCODER_DSI:
 		/* DSI is tied to special case of CPU interface */
