@@ -148,15 +148,8 @@ static const struct drm_connector_helper_funcs sun4i_rgb_con_helper_funcs = {
 	.get_modes	= sun4i_rgb_get_modes,
 };
 
-static void
-sun4i_rgb_connector_destroy(struct drm_connector *connector)
-{
-	drm_connector_cleanup(connector);
-}
-
 static const struct drm_connector_funcs sun4i_rgb_con_funcs = {
 	.fill_modes		= drm_helper_probe_single_connector_modes,
-	.destroy		= sun4i_rgb_connector_destroy,
 	.atomic_create_state	= drm_atomic_helper_connector_create_state,
 	.atomic_duplicate_state	= drm_atomic_helper_connector_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_connector_destroy_state,
@@ -185,10 +178,6 @@ static void sun4i_rgb_encoder_disable(struct drm_encoder *encoder)
 		drm_panel_unprepare(rgb->panel);
 	}
 }
-
-static const struct drm_encoder_funcs sun4i_rgb_enc_funcs = {
-	.destroy = drm_encoder_cleanup,
-};
 
 static const struct drm_encoder_helper_funcs sun4i_rgb_enc_helper_funcs = {
 	.disable	= sun4i_rgb_encoder_disable,
@@ -225,11 +214,10 @@ int sun4i_rgb_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 
 	drm_encoder_helper_add(&rgb->encoder,
 			       &sun4i_rgb_enc_helper_funcs);
-	ret = drm_encoder_init(drm, &rgb->encoder, &sun4i_rgb_enc_funcs,
-			       DRM_MODE_ENCODER_NONE, NULL);
+	ret = drmm_encoder_init(drm, &rgb->encoder, NULL, DRM_MODE_ENCODER_NONE, NULL);
 	if (ret) {
 		dev_err(drm->dev, "Couldn't initialise the rgb encoder\n");
-		goto err_out;
+		return ret;
 	}
 
 	/* The RGB encoder can only work with the TCON channel 0 */
@@ -238,12 +226,12 @@ int sun4i_rgb_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 	if (rgb->panel) {
 		drm_connector_helper_add(&rgb->connector,
 					 &sun4i_rgb_con_helper_funcs);
-		ret = drm_connector_init(drm, &rgb->connector,
-					 &sun4i_rgb_con_funcs,
-					 DRM_MODE_CONNECTOR_Unknown);
+		ret = drmm_connector_init(drm, &rgb->connector,
+					  &sun4i_rgb_con_funcs,
+					  DRM_MODE_CONNECTOR_Unknown, NULL);
 		if (ret) {
 			dev_err(drm->dev, "Couldn't initialise the rgb connector\n");
-			goto err_cleanup_connector;
+			return ret;
 		}
 
 		drm_connector_attach_encoder(&rgb->connector,
@@ -253,14 +241,9 @@ int sun4i_rgb_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 	if (rgb->bridge) {
 		ret = drm_bridge_attach(encoder, rgb->bridge, NULL, 0);
 		if (ret)
-			goto err_cleanup_connector;
+			return ret;
 	}
 
 	return 0;
-
-err_cleanup_connector:
-	drm_encoder_cleanup(&rgb->encoder);
-err_out:
-	return ret;
 }
 EXPORT_SYMBOL(sun4i_rgb_init);

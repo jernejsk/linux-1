@@ -11,7 +11,6 @@
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_dma_helper.h>
-#include <drm/drm_managed.h>
 #include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
 
@@ -308,7 +307,6 @@ static const struct drm_plane_helper_funcs sun8i_vi_layer_helper_funcs = {
 static const struct drm_plane_funcs sun8i_vi_layer_funcs = {
 	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
 	.atomic_duplicate_state	= drm_atomic_helper_plane_duplicate_state,
-	.destroy		= drm_plane_cleanup,
 	.disable_plane		= drm_atomic_helper_disable_plane,
 	.atomic_create_state = drm_atomic_helper_plane_create_state,
 	.update_plane		= drm_atomic_helper_update_plane,
@@ -443,23 +441,12 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
 	const u32 *formats;
 	int ret;
 
-	layer = drmm_kzalloc(drm, sizeof(*layer), GFP_KERNEL);
-	if (!layer)
-		return ERR_PTR(-ENOMEM);
-
-	layer->type = SUN8I_LAYER_TYPE_VI;
-	layer->index = index;
-	layer->channel = phy_index;
-	layer->overlay = 0;
-	layer->regs = regs;
-	layer->cfg = cfg;
-
-	if (layer->cfg->de_type >= SUN8I_MIXER_DE3) {
+	if (cfg->de_type >= SUN8I_MIXER_DE3) {
 		/*
 		 * TODO: DE33 drivers doesn't support scaling yet, which is a
 		 * requirement for YUV support.
 		 */
-		yuv_support = layer->cfg->scaler_mask & BIT(phy_index);
+		yuv_support = cfg->scaler_mask & BIT(phy_index);
 		if (yuv_support) {
 			formats = sun8i_vi_layer_de3_formats;
 			format_count = ARRAY_SIZE(sun8i_vi_layer_de3_formats);
@@ -473,15 +460,21 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
 	}
 
 	/* possible crtcs are set later */
-	ret = drm_universal_plane_init(drm, &layer->plane, 0,
-				       &sun8i_vi_layer_funcs,
-				       formats, format_count,
-				       sun8i_layer_modifiers,
-				       type, NULL);
-	if (ret) {
+	layer = drmm_universal_plane_alloc(drm, struct sun8i_layer, plane, 0,
+					   &sun8i_vi_layer_funcs,
+					   formats, format_count,
+					   sun8i_layer_modifiers, type, NULL);
+	if (IS_ERR(layer)) {
 		dev_err(drm->dev, "Couldn't initialize layer\n");
-		return ERR_PTR(ret);
+		return layer;
 	}
+
+	layer->type = SUN8I_LAYER_TYPE_VI;
+	layer->index = index;
+	layer->channel = phy_index;
+	layer->overlay = 0;
+	layer->regs = regs;
+	layer->cfg = cfg;
 
 	if (layer->cfg->de2_fcc_alpha || layer->cfg->de_type >= SUN8I_MIXER_DE3) {
 		ret = drm_plane_create_alpha_property(&layer->plane);

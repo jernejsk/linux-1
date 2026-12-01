@@ -18,7 +18,6 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_crtc.h>
-#include <drm/drm_managed.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
@@ -182,7 +181,6 @@ static void sun4i_crtc_disable_vblank(struct drm_crtc *crtc)
 static const struct drm_crtc_funcs sun4i_crtc_funcs = {
 	.atomic_destroy_state	= drm_atomic_helper_crtc_destroy_state,
 	.atomic_duplicate_state	= drm_atomic_helper_crtc_duplicate_state,
-	.destroy		= drm_crtc_cleanup,
 	.page_flip		= drm_atomic_helper_page_flip,
 	.atomic_create_state = drm_atomic_helper_crtc_create_state,
 	.set_config		= drm_atomic_helper_set_config,
@@ -197,13 +195,7 @@ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
 	struct sun4i_crtc *scrtc;
 	struct drm_plane **planes;
 	struct drm_plane *primary = NULL, *cursor = NULL;
-	int ret, i;
-
-	scrtc = drmm_kzalloc(drm, sizeof(*scrtc), GFP_KERNEL);
-	if (!scrtc)
-		return ERR_PTR(-ENOMEM);
-	scrtc->engine = engine;
-	scrtc->tcon = tcon;
+	int i;
 
 	/* Create our layers */
 	planes = sunxi_engine_layers_init(drm, engine);
@@ -228,15 +220,16 @@ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
 		}
 	}
 
-	ret = drm_crtc_init_with_planes(drm, &scrtc->crtc,
-					primary,
-					cursor,
-					&sun4i_crtc_funcs,
-					NULL);
-	if (ret) {
+	scrtc = drmm_crtc_alloc_with_planes(drm, struct sun4i_crtc, crtc,
+					    primary, cursor,
+					    &sun4i_crtc_funcs, NULL);
+	if (IS_ERR(scrtc)) {
 		dev_err(drm->dev, "Couldn't init DRM CRTC\n");
-		return ERR_PTR(ret);
+		return scrtc;
 	}
+
+	scrtc->engine = engine;
+	scrtc->tcon = tcon;
 
 	drm_crtc_helper_add(&scrtc->crtc, &sun4i_crtc_helper_funcs);
 

@@ -172,10 +172,6 @@ static void sun4i_hdmi_enable(struct drm_encoder *encoder,
 	writel(val, hdmi->base + SUN4I_HDMI_VID_CTRL_REG);
 }
 
-static const struct drm_encoder_funcs sun4i_hdmi_funcs = {
-	.destroy = drm_encoder_cleanup,
-};
-
 static const struct drm_encoder_helper_funcs sun4i_hdmi_helper_funcs = {
 	.atomic_disable	= sun4i_hdmi_disable,
 	.atomic_enable	= sun4i_hdmi_enable,
@@ -644,8 +640,8 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
 
 	drm_encoder_helper_add(&hdmi->encoder,
 			       &sun4i_hdmi_helper_funcs);
-	ret = drm_encoder_init(drm, &hdmi->encoder, &sun4i_hdmi_funcs,
-			       DRM_MODE_ENCODER_TMDS, NULL);
+	ret = drmm_encoder_init(drm, &hdmi->encoder, NULL,
+				DRM_MODE_ENCODER_TMDS, NULL);
 	if (ret) {
 		dev_err(dev, "Couldn't initialise the HDMI encoder\n");
 		goto err_put_ddc_i2c;
@@ -696,7 +692,6 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
 
 err_cleanup_connector:
 	cec_delete_adapter(hdmi->cec_adap);
-	drm_encoder_cleanup(&hdmi->encoder);
 err_put_ddc_i2c:
 	i2c_put_adapter(hdmi->ddc_i2c);
 err_del_i2c_adapter:

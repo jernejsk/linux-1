@@ -86,12 +86,13 @@ static int sun4i_drv_bind(struct device *dev)
 		goto free_drm;
 	}
 
-	drm_mode_config_init(drm);
+	ret = drmm_mode_config_init(drm);
+	if (ret)
+		goto release_mem;
 
 	ret = component_bind_all(drm->dev, drm);
 	if (ret) {
 		dev_err(drm->dev, "Couldn't bind all pipelines components\n");
-		drm_mode_config_cleanup(drm);
 		goto release_mem;
 	}
 
@@ -125,8 +126,6 @@ static int sun4i_drv_bind(struct device *dev)
 finish_poll:
 	drm_kms_helper_poll_fini(drm);
 unbind_all:
-	/* Mode objects must be gone before components release their data */
-	drm_mode_config_cleanup(drm);
 	component_unbind_all(dev, NULL);
 release_mem:
 	of_reserved_mem_device_release(dev);
@@ -140,10 +139,9 @@ static void sun4i_drv_unbind(struct device *dev)
 	struct drm_device *drm = dev_get_drvdata(dev);
 
 	dev_set_drvdata(dev, NULL);
-	drm_dev_unregister(drm);
+	drm_dev_unplug(drm);
 	drm_kms_helper_poll_fini(drm);
 	drm_atomic_helper_shutdown(drm);
-	drm_mode_config_cleanup(drm);
 
 	component_unbind_all(dev, NULL);
 	of_reserved_mem_device_release(dev);

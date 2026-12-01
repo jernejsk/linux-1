@@ -837,14 +837,9 @@ sun6i_dsi_connector_detect(struct drm_connector *connector, bool force)
 static const struct drm_connector_funcs sun6i_dsi_connector_funcs = {
 	.detect			= sun6i_dsi_connector_detect,
 	.fill_modes		= drm_helper_probe_single_connector_modes,
-	.destroy		= drm_connector_cleanup,
 	.atomic_create_state	= drm_atomic_helper_connector_create_state,
 	.atomic_duplicate_state	= drm_atomic_helper_connector_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_connector_destroy_state,
-};
-
-static const struct drm_encoder_funcs sun6i_dsi_enc_funcs = {
-	.destroy = drm_encoder_cleanup,
 };
 
 static const struct drm_encoder_helper_funcs sun6i_dsi_enc_helper_funcs = {
@@ -1072,8 +1067,8 @@ static int sun6i_dsi_bind(struct device *dev, struct device *master,
 
 	drm_encoder_helper_add(&output->encoder,
 			       &sun6i_dsi_enc_helper_funcs);
-	ret = drm_encoder_init(drm, &output->encoder, &sun6i_dsi_enc_funcs,
-			       DRM_MODE_ENCODER_DSI, NULL);
+	ret = drmm_encoder_init(drm, &output->encoder, NULL,
+				DRM_MODE_ENCODER_DSI, NULL);
 	if (ret) {
 		dev_err(dsi->dev, "Couldn't initialise the DSI encoder\n");
 		return ret;
@@ -1082,13 +1077,13 @@ static int sun6i_dsi_bind(struct device *dev, struct device *master,
 
 	drm_connector_helper_add(&output->connector,
 				 &sun6i_dsi_connector_helper_funcs);
-	ret = drm_connector_init(drm, &output->connector,
-				 &sun6i_dsi_connector_funcs,
-				 DRM_MODE_CONNECTOR_DSI);
+	ret = drmm_connector_init(drm, &output->connector,
+				  &sun6i_dsi_connector_funcs,
+				  DRM_MODE_CONNECTOR_DSI, NULL);
 	if (ret) {
 		dev_err(dsi->dev,
 			"Couldn't initialise the DSI connector\n");
-		goto err_cleanup_connector;
+		return ret;
 	}
 
 	drm_connector_attach_encoder(&output->connector, &output->encoder);
@@ -1096,10 +1091,6 @@ static int sun6i_dsi_bind(struct device *dev, struct device *master,
 	dsi->drm = drm;
 
 	return 0;
-
-err_cleanup_connector:
-	drm_encoder_cleanup(&output->encoder);
-	return ret;
 }
 
 static void sun6i_dsi_unbind(struct device *dev, struct device *master,

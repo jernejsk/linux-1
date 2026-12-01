@@ -10,7 +10,6 @@
 
 #include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_encoder.h>
-#include <drm/drm_managed.h>
 #include <drm/drm_of.h>
 
 #include "sun8i_dw_hdmi.h"
@@ -24,10 +23,6 @@ static void sun8i_dw_hdmi_encoder_mode_set(struct drm_encoder *encoder,
 
 	clk_set_rate(hdmi->clk_tmds, mode->crtc_clock * 1000);
 }
-static const struct drm_encoder_funcs sun8i_dw_hdmi_encoder_funcs = {
-	.destroy = drm_encoder_cleanup,
-};
-
 static const struct drm_encoder_helper_funcs
 sun8i_dw_hdmi_encoder_helper_funcs = {
 	.mode_set = sun8i_dw_hdmi_encoder_mode_set,
@@ -109,6 +104,7 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 	struct sun8i_dw_hdmi_encoder *hdmi_encoder;
 	struct drm_encoder *encoder;
 	struct sun8i_dw_hdmi *hdmi;
+	u32 possible_crtcs;
 	int ret;
 
 	if (!pdev->dev.of_node)
@@ -121,24 +117,16 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 	plat_data = &hdmi->plat_data;
 	hdmi->dev = &pdev->dev;
 
-	hdmi_encoder = drmm_kzalloc(drm, sizeof(*hdmi_encoder), GFP_KERNEL);
-	if (!hdmi_encoder)
-		return -ENOMEM;
-
-	hdmi_encoder->hdmi = hdmi;
-	encoder = &hdmi_encoder->encoder;
-
 	hdmi->quirks = of_device_get_match_data(dev);
 
-	encoder->possible_crtcs =
-		sun8i_dw_hdmi_find_possible_crtcs(drm, dev->of_node);
+	possible_crtcs = sun8i_dw_hdmi_find_possible_crtcs(drm, dev->of_node);
 	/*
 	 * If we failed to find the CRTC(s) which this encoder is
 	 * supposed to be connected to, it's because the CRTC has
 	 * not been registered yet.  Defer probing, and hope that
 	 * the required CRTC is added later.
 	 */
-	if (encoder->possible_crtcs == 0)
+	if (possible_crtcs == 0)
 		return -EPROBE_DEFER;
 
 	hdmi->rst_ctrl = devm_reset_control_get(dev, "ctrl");
@@ -192,9 +180,18 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 	if (ret)
 		goto err_disable_clk_tmds;
 
+	hdmi_encoder = drmm_encoder_alloc(drm, struct sun8i_dw_hdmi_encoder,
+					  encoder, NULL, DRM_MODE_ENCODER_TMDS,
+					  NULL);
+	if (IS_ERR(hdmi_encoder)) {
+		ret = PTR_ERR(hdmi_encoder);
+		goto err_deinit_phy;
+	}
+
+	hdmi_encoder->hdmi = hdmi;
+	encoder = &hdmi_encoder->encoder;
+	encoder->possible_crtcs = possible_crtcs;
 	drm_encoder_helper_add(encoder, &sun8i_dw_hdmi_encoder_helper_funcs);
-	drm_encoder_init(drm, encoder, &sun8i_dw_hdmi_encoder_funcs,
-			 DRM_MODE_ENCODER_TMDS, NULL);
 
 	plat_data->mode_valid = hdmi->quirks->mode_valid;
 	plat_data->use_drm_infoframe = hdmi->quirks->use_drm_infoframe;
@@ -204,19 +201,14 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 
 	hdmi->hdmi = dw_hdmi_bind(pdev, encoder, plat_data);
 
-	/*
-	 * If dw_hdmi_bind() fails we'll never call dw_hdmi_unbind(),
-	 * which would have called the encoder cleanup.  Do it manually.
-	 */
 	if (IS_ERR(hdmi->hdmi)) {
 		ret = PTR_ERR(hdmi->hdmi);
-		goto cleanup_encoder;
+		goto err_deinit_phy;
 	}
 
 	return 0;
 
-cleanup_encoder:
-	drm_encoder_cleanup(encoder);
+err_deinit_phy:
 	sun8i_hdmi_phy_deinit(hdmi->phy);
 err_disable_clk_tmds:
 	clk_disable_unprepare(hdmi->clk_tmds);

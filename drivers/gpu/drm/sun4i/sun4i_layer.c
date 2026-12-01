@@ -10,7 +10,6 @@
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_blend.h>
 #include <drm/drm_gem_atomic_helper.h>
-#include <drm/drm_managed.h>
 
 #include "sun4i_backend.h"
 #include "sun4i_frontend.h"
@@ -127,7 +126,6 @@ static const struct drm_plane_helper_funcs sun4i_backend_layer_helper_funcs = {
 static const struct drm_plane_funcs sun4i_backend_layer_funcs = {
 	.atomic_destroy_state	= sun4i_backend_layer_destroy_state,
 	.atomic_duplicate_state	= sun4i_backend_layer_duplicate_state,
-	.destroy		= drm_plane_cleanup,
 	.disable_plane		= drm_atomic_helper_disable_plane,
 	.atomic_create_state	= sun4i_backend_layer_create_state,
 	.update_plane		= drm_atomic_helper_update_plane,
@@ -192,14 +190,6 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
 	const uint32_t *formats = sun4i_layer_formats;
 	unsigned int formats_len = ARRAY_SIZE(sun4i_layer_formats);
 	struct sun4i_layer *layer;
-	int ret;
-
-	layer = drmm_kzalloc(drm, sizeof(*layer), GFP_KERNEL);
-	if (!layer)
-		return ERR_PTR(-ENOMEM);
-
-	layer->id = id;
-	layer->backend = backend;
 
 	if (IS_ERR_OR_NULL(backend->frontend)) {
 		formats = sun4i_backend_layer_formats;
@@ -208,14 +198,17 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
 	}
 
 	/* possible crtcs are set later */
-	ret = drm_universal_plane_init(drm, &layer->plane, 0,
-				       &sun4i_backend_layer_funcs,
-				       formats, formats_len,
-				       modifiers, type, NULL);
-	if (ret) {
+	layer = drmm_universal_plane_alloc(drm, struct sun4i_layer, plane, 0,
+					   &sun4i_backend_layer_funcs,
+					   formats, formats_len,
+					   modifiers, type, NULL);
+	if (IS_ERR(layer)) {
 		dev_err(drm->dev, "Couldn't initialize layer\n");
-		return ERR_PTR(ret);
+		return layer;
 	}
+
+	layer->id = id;
+	layer->backend = backend;
 
 	drm_plane_helper_add(&layer->plane,
 			     &sun4i_backend_layer_helper_funcs);

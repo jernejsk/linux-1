@@ -18,7 +18,6 @@
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_dma_helper.h>
-#include <drm/drm_managed.h>
 #include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
 
@@ -228,7 +227,6 @@ static const struct drm_plane_helper_funcs sun8i_ui_layer_helper_funcs = {
 static const struct drm_plane_funcs sun8i_ui_layer_funcs = {
 	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
 	.atomic_duplicate_state	= drm_atomic_helper_plane_duplicate_state,
-	.destroy		= drm_plane_cleanup,
 	.disable_plane		= drm_atomic_helper_disable_plane,
 	.atomic_create_state = drm_atomic_helper_plane_create_state,
 	.update_plane		= drm_atomic_helper_update_plane,
@@ -272,9 +270,16 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 	struct sun8i_layer *layer;
 	int ret;
 
-	layer = drmm_kzalloc(drm, sizeof(*layer), GFP_KERNEL);
-	if (!layer)
-		return ERR_PTR(-ENOMEM);
+	/* possible crtcs are set later */
+	layer = drmm_universal_plane_alloc(drm, struct sun8i_layer, plane, 0,
+					   &sun8i_ui_layer_funcs,
+					   sun8i_ui_layer_formats,
+					   ARRAY_SIZE(sun8i_ui_layer_formats),
+					   sun8i_layer_modifiers, type, NULL);
+	if (IS_ERR(layer)) {
+		dev_err(drm->dev, "Couldn't initialize layer\n");
+		return layer;
+	}
 
 	layer->type = SUN8I_LAYER_TYPE_UI;
 	layer->index = index;
@@ -282,17 +287,6 @@ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
 	layer->overlay = 0;
 	layer->regs = regs;
 	layer->cfg = cfg;
-
-	/* possible crtcs are set later */
-	ret = drm_universal_plane_init(drm, &layer->plane, 0,
-				       &sun8i_ui_layer_funcs,
-				       sun8i_ui_layer_formats,
-				       ARRAY_SIZE(sun8i_ui_layer_formats),
-				       sun8i_layer_modifiers, type, NULL);
-	if (ret) {
-		dev_err(drm->dev, "Couldn't initialize layer\n");
-		return ERR_PTR(ret);
-	}
 
 	ret = drm_plane_create_alpha_property(&layer->plane);
 	if (ret) {

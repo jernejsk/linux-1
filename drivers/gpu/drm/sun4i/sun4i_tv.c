@@ -392,10 +392,6 @@ static void sun4i_tv_enable(struct drm_encoder *encoder,
 			   SUN4I_TVE_EN_ENABLE);
 }
 
-static const struct drm_encoder_funcs sun4i_tv_funcs = {
-	.destroy = drm_encoder_cleanup,
-};
-
 static const struct drm_encoder_helper_funcs sun4i_tv_helper_funcs = {
 	.atomic_disable	= sun4i_tv_disable,
 	.atomic_enable	= sun4i_tv_enable,
@@ -422,7 +418,6 @@ sun4i_tv_connector_create_state(struct drm_connector *connector)
 
 static const struct drm_connector_funcs sun4i_tv_comp_connector_funcs = {
 	.fill_modes		= drm_helper_probe_single_connector_modes,
-	.destroy		= drm_connector_cleanup,
 	.atomic_create_state	= sun4i_tv_connector_create_state,
 	.atomic_duplicate_state	= drm_atomic_helper_connector_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_connector_destroy_state,
@@ -488,8 +483,8 @@ static int sun4i_tv_bind(struct device *dev, struct device *master,
 
 	drm_encoder_helper_add(&tv->encoder,
 			       &sun4i_tv_helper_funcs);
-	ret = drm_encoder_init(drm, &tv->encoder, &sun4i_tv_funcs,
-			       DRM_MODE_ENCODER_TVDAC, NULL);
+	ret = drmm_encoder_init(drm, &tv->encoder, NULL,
+				DRM_MODE_ENCODER_TVDAC, NULL);
 	if (ret) {
 		dev_err(dev, "Couldn't initialise the TV encoder\n");
 		goto err_disable_clk;
@@ -504,13 +499,13 @@ static int sun4i_tv_bind(struct device *dev, struct device *master,
 
 	drm_connector_helper_add(&tv->connector,
 				 &sun4i_tv_comp_connector_helper_funcs);
-	ret = drm_connector_init(drm, &tv->connector,
-				 &sun4i_tv_comp_connector_funcs,
-				 DRM_MODE_CONNECTOR_Composite);
+	ret = drmm_connector_init(drm, &tv->connector,
+				  &sun4i_tv_comp_connector_funcs,
+				  DRM_MODE_CONNECTOR_Composite, NULL);
 	if (ret) {
 		dev_err(dev,
 			"Couldn't initialise the Composite connector\n");
-		goto err_cleanup_encoder;
+		goto err_disable_clk;
 	}
 	tv->connector.interlace_allowed = true;
 
@@ -520,7 +515,7 @@ static int sun4i_tv_bind(struct device *dev, struct device *master,
 					    BIT(DRM_MODE_TV_MODE_NTSC) |
 					    BIT(DRM_MODE_TV_MODE_PAL));
 	if (ret)
-		goto err_cleanup_connector;
+		goto err_disable_clk;
 
 	drm_object_attach_property(&tv->connector.base,
 				   drm->mode_config.tv_mode_property,
@@ -528,10 +523,6 @@ static int sun4i_tv_bind(struct device *dev, struct device *master,
 
 	return 0;
 
-err_cleanup_connector:
-	drm_connector_cleanup(&tv->connector);
-err_cleanup_encoder:
-	drm_encoder_cleanup(&tv->encoder);
 err_disable_clk:
 	clk_disable_unprepare(tv->clk);
 err_assert_reset:
@@ -544,8 +535,6 @@ static void sun4i_tv_unbind(struct device *dev, struct device *master,
 {
 	struct sun4i_tv *tv = dev_get_drvdata(dev);
 
-	drm_connector_cleanup(&tv->connector);
-	drm_encoder_cleanup(&tv->encoder);
 	clk_disable_unprepare(tv->clk);
 	reset_control_assert(tv->reset);
 }

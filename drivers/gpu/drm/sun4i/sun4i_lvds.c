@@ -57,15 +57,8 @@ static const struct drm_connector_helper_funcs sun4i_lvds_con_helper_funcs = {
 	.get_modes	= sun4i_lvds_get_modes,
 };
 
-static void
-sun4i_lvds_connector_destroy(struct drm_connector *connector)
-{
-	drm_connector_cleanup(connector);
-}
-
 static const struct drm_connector_funcs sun4i_lvds_con_funcs = {
 	.fill_modes		= drm_helper_probe_single_connector_modes,
-	.destroy		= sun4i_lvds_connector_destroy,
 	.atomic_create_state	= drm_atomic_helper_connector_create_state,
 	.atomic_duplicate_state	= drm_atomic_helper_connector_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_connector_destroy_state,
@@ -94,10 +87,6 @@ static void sun4i_lvds_encoder_disable(struct drm_encoder *encoder)
 		drm_panel_unprepare(lvds->panel);
 	}
 }
-
-static const struct drm_encoder_funcs sun4i_lvds_enc_funcs = {
-	.destroy = drm_encoder_cleanup,
-};
 
 static const struct drm_encoder_helper_funcs sun4i_lvds_enc_helper_funcs = {
 	.disable	= sun4i_lvds_encoder_disable,
@@ -133,11 +122,10 @@ int sun4i_lvds_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 
 	drm_encoder_helper_add(&lvds->encoder,
 			       &sun4i_lvds_enc_helper_funcs);
-	ret = drm_encoder_init(drm, &lvds->encoder, &sun4i_lvds_enc_funcs,
-			       DRM_MODE_ENCODER_LVDS, NULL);
+	ret = drmm_encoder_init(drm, &lvds->encoder, NULL, DRM_MODE_ENCODER_LVDS, NULL);
 	if (ret) {
 		dev_err(drm->dev, "Couldn't initialise the lvds encoder\n");
-		goto err_out;
+		return ret;
 	}
 
 	/* The LVDS encoder can only work with the TCON channel 0 */
@@ -146,12 +134,12 @@ int sun4i_lvds_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 	if (lvds->panel) {
 		drm_connector_helper_add(&lvds->connector,
 					 &sun4i_lvds_con_helper_funcs);
-		ret = drm_connector_init(drm, &lvds->connector,
-					 &sun4i_lvds_con_funcs,
-					 DRM_MODE_CONNECTOR_LVDS);
+		ret = drmm_connector_init(drm, &lvds->connector,
+					  &sun4i_lvds_con_funcs,
+					  DRM_MODE_CONNECTOR_LVDS, NULL);
 		if (ret) {
 			dev_err(drm->dev, "Couldn't initialise the lvds connector\n");
-			goto err_cleanup_connector;
+			return ret;
 		}
 
 		drm_connector_attach_encoder(&lvds->connector,
@@ -161,14 +149,9 @@ int sun4i_lvds_init(struct drm_device *drm, struct sun4i_tcon *tcon)
 	if (bridge) {
 		ret = drm_bridge_attach(encoder, bridge, NULL, 0);
 		if (ret)
-			goto err_cleanup_connector;
+			return ret;
 	}
 
 	return 0;
-
-err_cleanup_connector:
-	drm_encoder_cleanup(&lvds->encoder);
-err_out:
-	return ret;
 }
 EXPORT_SYMBOL(sun4i_lvds_init);
