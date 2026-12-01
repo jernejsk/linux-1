@@ -11,6 +11,7 @@
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_dma_helper.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
 
@@ -442,7 +443,7 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
 	const u32 *formats;
 	int ret;
 
-	layer = devm_kzalloc_obj(drm->dev, *layer);
+	layer = drmm_kzalloc(drm, sizeof(*layer), GFP_KERNEL);
 	if (!layer)
 		return ERR_PTR(-ENOMEM);
 

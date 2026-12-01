@@ -10,6 +10,7 @@
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_blend.h>
 #include <drm/drm_gem_atomic_helper.h>
+#include <drm/drm_managed.h>
 
 #include "sun4i_backend.h"
 #include "sun4i_frontend.h"
@@ -193,7 +194,7 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
 	struct sun4i_layer *layer;
 	int ret;
 
-	layer = devm_kzalloc_obj(drm->dev, *layer);
+	layer = drmm_kzalloc(drm, sizeof(*layer), GFP_KERNEL);
 	if (!layer)
 		return ERR_PTR(-ENOMEM);
 

@@ -18,6 +18,7 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_crtc.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_print.h>
 #include <drm/drm_probe_helper.h>
@@ -198,7 +199,7 @@ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
 	struct drm_plane *primary = NULL, *cursor = NULL;
 	int ret, i;
 
-	scrtc = devm_kzalloc_obj(drm->dev, *scrtc);
+	scrtc = drmm_kzalloc(drm, sizeof(*scrtc), GFP_KERNEL);
 	if (!scrtc)
 		return ERR_PTR(-ENOMEM);
 	scrtc->engine = engine;
