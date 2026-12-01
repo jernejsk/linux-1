@@ -91,7 +91,8 @@ static int sun4i_drv_bind(struct device *dev)
 	ret = component_bind_all(drm->dev, drm);
 	if (ret) {
 		dev_err(drm->dev, "Couldn't bind all pipelines components\n");
-		goto cleanup_mode_config;
+		drm_mode_config_cleanup(drm);
+		goto release_mem;
 	}
 
 	/* drm_vblank_init calls kcalloc, which can fail */
@@ -124,9 +125,10 @@ static int sun4i_drv_bind(struct device *dev)
 finish_poll:
 	drm_kms_helper_poll_fini(drm);
 unbind_all:
-	component_unbind_all(dev, NULL);
-cleanup_mode_config:
+	/* Mode objects must be gone before components release their data */
 	drm_mode_config_cleanup(drm);
+	component_unbind_all(dev, NULL);
+release_mem:
 	of_reserved_mem_device_release(dev);
 free_drm:
 	drm_dev_put(drm);
