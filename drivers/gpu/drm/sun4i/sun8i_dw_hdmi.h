@@ -206,5 +206,6 @@ void sun8i_hdmi_phy_set_ops(struct sun8i_hdmi_phy *phy,
 
 int sun8i_phy_clk_create(struct sun8i_hdmi_phy *phy, struct device *dev,
 			 bool second_parent);
+void sun8i_phy_clk_destroy(struct sun8i_hdmi_phy *phy);
 
 #endif /* _SUN8I_DW_HDMI_H_ */

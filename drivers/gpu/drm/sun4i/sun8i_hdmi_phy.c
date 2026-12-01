@@ -564,9 +564,13 @@ err_assert_rst_phy:
 
 void sun8i_hdmi_phy_deinit(struct sun8i_hdmi_phy *phy)
 {
+	if (phy->variant->has_phy_clk) {
+		clk_disable_unprepare(phy->clk_phy);
+		sun8i_phy_clk_destroy(phy);
+	}
+
 	clk_disable_unprepare(phy->clk_mod);
 	clk_disable_unprepare(phy->clk_bus);
-	clk_disable_unprepare(phy->clk_phy);
 
 	reset_control_assert(phy->rst_phy);
 }

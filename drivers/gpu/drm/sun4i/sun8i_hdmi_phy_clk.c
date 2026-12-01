@@ -4,6 +4,7 @@
  */
 
 #include <linux/clk-provider.h>
+#include <linux/slab.h>
 
 #include "sun8i_dw_hdmi.h"
 
@@ -145,6 +146,7 @@ int sun8i_phy_clk_create(struct sun8i_hdmi_phy *phy, struct device *dev,
 {
 	struct clk_init_data init;
 	struct sun8i_phy_clk *priv;
+	struct clk *clk;
 	const char *parents[2];
 
 	parents[0] = __clk_get_name(phy->clk_pll0);
@@ -157,7 +159,7 @@ int sun8i_phy_clk_create(struct sun8i_hdmi_phy *phy, struct device *dev,
 			return -ENODEV;
 	}
 
-	priv = devm_kzalloc_obj(dev, *priv);
+	priv = kzalloc_obj(*priv);
 	if (!priv)
 		return -ENOMEM;
 
@@ -170,9 +172,23 @@ int sun8i_phy_clk_create(struct sun8i_hdmi_phy *phy, struct device *dev,
 	priv->phy = phy;
 	priv->hw.init = &init;
 
-	phy->clk_phy = devm_clk_register(dev, &priv->hw);
-	if (IS_ERR(phy->clk_phy))
-		return PTR_ERR(phy->clk_phy);
+	clk = clk_register(dev, &priv->hw);
+	if (IS_ERR(clk)) {
+		kfree(priv);
+		return PTR_ERR(clk);
+	}
+
+	phy->clk_phy = clk;
 
 	return 0;
+}
+
+void sun8i_phy_clk_destroy(struct sun8i_hdmi_phy *phy)
+{
+	struct sun8i_phy_clk *priv;
+
+	priv = hw_to_phy_clk(__clk_get_hw(phy->clk_phy));
+	clk_unregister(phy->clk_phy);
+	phy->clk_phy = NULL;
+	kfree(priv);
 }
