@@ -10,6 +10,7 @@
 
 #include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_encoder.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_of.h>
 
 #include "sun8i_dw_hdmi.h"
@@ -105,6 +106,7 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 	struct dw_hdmi_plat_data *plat_data;
 	struct drm_device *drm = data;
 	struct device_node *phy_node;
+	struct sun8i_dw_hdmi_encoder *hdmi_encoder;
 	struct drm_encoder *encoder;
 	struct sun8i_dw_hdmi *hdmi;
 	int ret;
@@ -118,7 +120,13 @@ static int sun8i_dw_hdmi_bind(struct device *dev, struct device *master,
 
 	plat_data = &hdmi->plat_data;
 	hdmi->dev = &pdev->dev;
-	encoder = &hdmi->encoder;
+
+	hdmi_encoder = drmm_kzalloc(drm, sizeof(*hdmi_encoder), GFP_KERNEL);
+	if (!hdmi_encoder)
+		return -ENOMEM;
+
+	hdmi_encoder->hdmi = hdmi;
+	encoder = &hdmi_encoder->encoder;
 
 	hdmi->quirks = of_device_get_match_data(dev);
 

@@ -21,8 +21,6 @@ struct sun6i_dsi_variant {
 };
 
 struct sun6i_dsi {
-	struct drm_connector	connector;
-	struct drm_encoder	encoder;
 	struct mipi_dsi_host	host;
 
 	struct clk		*bus_clk;
@@ -45,14 +43,25 @@ static inline struct sun6i_dsi *host_to_sun6i_dsi(struct mipi_dsi_host *host)
 	return container_of(host, struct sun6i_dsi, host);
 };
 
+/*
+ * The encoder and the connector live as long as the DRM device, which can be
+ * longer than the DSI host is bound.
+ */
+struct sun6i_dsi_output {
+	struct drm_connector	connector;
+	struct drm_encoder	encoder;
+	struct sun6i_dsi	*dsi;
+};
+
 static inline struct sun6i_dsi *connector_to_sun6i_dsi(struct drm_connector *connector)
 {
-	return container_of(connector, struct sun6i_dsi, connector);
+	return container_of(connector, struct sun6i_dsi_output,
+			    connector)->dsi;
 };
 
 static inline struct sun6i_dsi *encoder_to_sun6i_dsi(const struct drm_encoder *encoder)
 {
-	return container_of(encoder, struct sun6i_dsi, encoder);
+	return container_of(encoder, struct sun6i_dsi_output, encoder)->dsi;
 };
 
 #endif /* _SUN6I_MIPI_DSI_H_ */

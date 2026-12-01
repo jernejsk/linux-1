@@ -21,6 +21,7 @@
 
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_encoder.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_mipi_dsi.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_print.h>
@@ -1060,21 +1061,28 @@ static int sun6i_dsi_bind(struct device *dev, struct device *master,
 {
 	struct drm_device *drm = data;
 	struct sun6i_dsi *dsi = dev_get_drvdata(dev);
+	struct sun6i_dsi_output *output;
 	int ret;
 
-	drm_encoder_helper_add(&dsi->encoder,
+	output = drmm_kzalloc(drm, sizeof(*output), GFP_KERNEL);
+	if (!output)
+		return -ENOMEM;
+
+	output->dsi = dsi;
+
+	drm_encoder_helper_add(&output->encoder,
 			       &sun6i_dsi_enc_helper_funcs);
-	ret = drm_encoder_init(drm, &dsi->encoder, &sun6i_dsi_enc_funcs,
+	ret = drm_encoder_init(drm, &output->encoder, &sun6i_dsi_enc_funcs,
 			       DRM_MODE_ENCODER_DSI, NULL);
 	if (ret) {
 		dev_err(dsi->dev, "Couldn't initialise the DSI encoder\n");
 		return ret;
 	}
-	dsi->encoder.possible_crtcs = BIT(0);
+	output->encoder.possible_crtcs = BIT(0);
 
-	drm_connector_helper_add(&dsi->connector,
+	drm_connector_helper_add(&output->connector,
 				 &sun6i_dsi_connector_helper_funcs);
-	ret = drm_connector_init(drm, &dsi->connector,
+	ret = drm_connector_init(drm, &output->connector,
 				 &sun6i_dsi_connector_funcs,
 				 DRM_MODE_CONNECTOR_DSI);
 	if (ret) {
@@ -1083,14 +1091,14 @@ static int sun6i_dsi_bind(struct device *dev, struct device *master,
 		goto err_cleanup_connector;
 	}
 
-	drm_connector_attach_encoder(&dsi->connector, &dsi->encoder);
+	drm_connector_attach_encoder(&output->connector, &output->encoder);
 
 	dsi->drm = drm;
 
 	return 0;
 
 err_cleanup_connector:
-	drm_encoder_cleanup(&dsi->encoder);
+	drm_encoder_cleanup(&output->encoder);
 	return ret;
 }
 

@@ -181,7 +181,6 @@ struct sun8i_dw_hdmi {
 	struct clk			*clk_tmds;
 	struct device			*dev;
 	struct dw_hdmi			*hdmi;
-	struct drm_encoder		encoder;
 	struct sun8i_hdmi_phy		*phy;
 	struct dw_hdmi_plat_data	plat_data;
 	struct regulator		*regulator;
@@ -191,10 +190,20 @@ struct sun8i_dw_hdmi {
 
 extern struct platform_driver sun8i_hdmi_phy_driver;
 
+/*
+ * The encoder lives as long as the DRM device, which can be longer than
+ * the HDMI controller is bound.
+ */
+struct sun8i_dw_hdmi_encoder {
+	struct drm_encoder		encoder;
+	struct sun8i_dw_hdmi		*hdmi;
+};
+
 static inline struct sun8i_dw_hdmi *
 encoder_to_sun8i_dw_hdmi(struct drm_encoder *encoder)
 {
-	return container_of(encoder, struct sun8i_dw_hdmi, encoder);
+	return container_of(encoder, struct sun8i_dw_hdmi_encoder,
+			    encoder)->hdmi;
 }
 
 int sun8i_hdmi_phy_get(struct sun8i_dw_hdmi *hdmi, struct device_node *node);

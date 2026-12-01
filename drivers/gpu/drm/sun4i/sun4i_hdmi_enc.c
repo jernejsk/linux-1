@@ -20,6 +20,7 @@
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_encoder.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_of.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_print.h>
@@ -529,7 +530,8 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
 	u32 reg;
 	int ret;
 
-	hdmi = devm_kzalloc_obj(dev, *hdmi);
+	/* The encoder and the connector live as long as the DRM device */
+	hdmi = drmm_kzalloc(drm, sizeof(*hdmi), GFP_KERNEL);
 	if (!hdmi)
 		return -ENOMEM;
 	dev_set_drvdata(dev, hdmi);

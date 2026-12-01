@@ -17,6 +17,7 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_encoder.h>
+#include <drm/drm_managed.h>
 #include <drm/drm_of.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_print.h>
@@ -445,7 +446,8 @@ static int sun4i_tv_bind(struct device *dev, struct device *master,
 	void __iomem *regs;
 	int ret;
 
-	tv = devm_kzalloc_obj(dev, *tv);
+	/* The encoder and the connector live as long as the DRM device */
+	tv = drmm_kzalloc(drm, sizeof(*tv), GFP_KERNEL);
 	if (!tv)
 		return -ENOMEM;
 	tv->drv = drv;
