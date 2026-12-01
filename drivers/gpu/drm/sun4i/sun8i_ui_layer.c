@@ -155,6 +155,7 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
 	struct drm_crtc_state *crtc_state;
 	const struct drm_format_info *fmt;
 	int min_scale, max_scale, ret;
+	u32 src_w, src_h;
 	u32 hw_fmt;
 
 	if (!crtc)
@@ -195,6 +196,21 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
 	    ((new_plane_state->src.x1 | new_plane_state->src.y1 |
 	      new_plane_state->src.x2 | new_plane_state->src.y2) & 0xffff)) {
 		DRM_DEBUG_DRIVER("Fractional source coordinates need scaler\n");
+		return -EINVAL;
+	}
+
+	/*
+	 * There is no coarse scaling on UI channels which would make a wider
+	 * source fit into the scaler line buffer.
+	 */
+	src_w = drm_rect_width(&new_plane_state->src) >> 16;
+	src_h = drm_rect_height(&new_plane_state->src) >> 16;
+	if (new_plane_state->visible &&
+	    src_w > layer->cfg->scanline_rgb[layer->channel] &&
+	    (src_w != drm_rect_width(&new_plane_state->dst) ||
+	     src_h != drm_rect_height(&new_plane_state->dst) ||
+	     ((new_plane_state->src.x1 | new_plane_state->src.y1) & 0xffff))) {
+		DRM_DEBUG_DRIVER("Source is too wide for scaler\n");
 		return -EINVAL;
 	}
 
