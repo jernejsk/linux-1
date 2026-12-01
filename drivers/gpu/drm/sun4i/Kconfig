@@ -62,6 +62,8 @@ config DRM_SUN8I_DW_HDMI
 	tristate "Support for Allwinner version of DesignWare HDMI"
 	depends on DRM_SUN4I
 	default DRM_SUN4I
+	select DRM_BRIDGE_CONNECTOR
+	select DRM_DISPLAY_CONNECTOR
 	select DRM_DW_HDMI
 	help
 	  Choose this option if you have an Allwinner SoC with the
