@@ -57,3 +57,14 @@ config PHY_SUN50I_USB3
 	  part of Allwinner H6 SoC.
 
 	  This driver controls each individual USB 2+3 host PHY combo.
+
+config PHY_SUN60I_A733_SERDES
+	tristate "Allwinner A733 SerDes subsystem driver"
+	depends on ARCH_SUNXI || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM && OF
+	imply PHY_CADENCE_TORRENT
+	help
+	  Enable this to support the SerDes subsystem of the Allwinner A733.
+	  It provides the bus clocks and the resets of the PCIe and USB 3.1
+	  controllers and sets up the two Cadence Torrent PHYs of the
+	  subsystem, which are handled by the Torrent PHY driver.
