@@ -24,6 +24,7 @@
 
 #define REF_CLK_19_2MHZ		19200000
 #define REF_CLK_25MHZ		25000000
+#define REF_CLK_26MHZ		26000000
 #define REF_CLK_100MHZ		100000000
 #define REF_CLK_156_25MHZ	156250000
 
@@ -87,8 +88,10 @@
 #define CMN_CDIAG_XCVRC_PWRI_OVRD	0x0047U
 #define CMN_CDIAG_REFCLK_OVRD		0x004CU
 #define CMN_CDIAG_REFCLK_DRV0_CTRL	0x0050U
+#define CMN_DIAG_0054			0x0054U
 #define CMN_BGCAL_INIT_TMR		0x0064U
 #define CMN_BGCAL_ITER_TMR		0x0065U
+#define CMN_DIAG_006C			0x006CU
 #define CMN_IBCAL_INIT_TMR		0x0074U
 #define CMN_PLL0_VCOCAL_TCTRL		0x0082U
 #define CMN_PLL0_VCOCAL_INIT_TMR	0x0084U
@@ -110,6 +113,7 @@
 #define CMN_PLL0_LOCK_PLLCNT_START	0x009EU
 #define CMN_PLL0_LOCK_PLLCNT_THR        0x009FU
 #define CMN_PLL0_INTDIV_M1		0x00A0U
+#define CMN_PLL0_FRACDIVL_M1		0x00A1U
 #define CMN_PLL0_FRACDIVH_M1		0x00A2U
 #define CMN_PLL0_HIGH_THR_M1		0x00A3U
 #define CMN_PLL0_DSM_DIAG_M1		0x00A4U
@@ -171,6 +175,8 @@
 #define TX_TXCC_CPOST_MULT_01		0x004DU
 #define TX_TXCC_MGNFS_MULT_000		0x0050U
 #define TX_TXCC_MGNFS_MULT_100		0x0054U
+#define DRV_DIAG_00C0			0x00C0U
+#define DRV_DIAG_00C2			0x00C2U
 #define DRV_DIAG_TX_DRV			0x00C6U
 #define XCVR_DIAG_PLLDRC_CTRL		0x00E5U
 #define XCVR_DIAG_HSCLK_SEL		0x00E6U
@@ -308,6 +314,7 @@ enum cdns_torrent_ref_clk {
 	CLK_25_MHZ,
 	CLK_100_MHZ,
 	CLK_156_25_MHZ,
+	CLK_26_MHZ,
 	CLK_ANY,
 };
 
@@ -444,6 +451,12 @@ struct cdns_torrent_vals_table {
 	u32 num_entries;
 };
 
+struct cdns_reg_update {
+	u32 off;
+	u32 mask;
+	u32 val;
+};
+
 struct cdns_torrent_data {
 	u8 block_offset_shift;
 	u8 reg_offset_shift;
@@ -454,6 +467,8 @@ struct cdns_torrent_data {
 	struct cdns_torrent_vals_table cmn_vals_tbl;
 	struct cdns_torrent_vals_table tx_ln_vals_tbl;
 	struct cdns_torrent_vals_table rx_ln_vals_tbl;
+	const struct cdns_reg_update *cmn_updates;
+	u32 num_cmn_updates;
 };
 
 struct cdns_regmap_cdb_context {
@@ -2457,6 +2472,13 @@ static int cdns_torrent_phy_init(struct phy *phy)
 		}
 	}
 
+	/* PMA common register fields that are changed rather than written */
+	for (i = 0; i < init_data->num_cmn_updates; i++)
+		regmap_update_bits(cdns_phy->regmap_common_cdb,
+				   init_data->cmn_updates[i].off,
+				   init_data->cmn_updates[i].mask,
+				   init_data->cmn_updates[i].val);
+
 	if (phy_type == TYPE_DP)
 		return cdns_torrent_dp_init(phy);
 
@@ -2850,6 +2872,9 @@ static int cdns_torrent_clk(struct cdns_torrent_phy *cdns_phy)
 	case REF_CLK_25MHZ:
 		cdns_phy->ref_clk_rate = CLK_25_MHZ;
 		break;
+	case REF_CLK_26MHZ:
+		cdns_phy->ref_clk_rate = CLK_26_MHZ;
+		break;
 	case REF_CLK_100MHZ:
 		cdns_phy->ref_clk_rate = CLK_100_MHZ;
 		break;
@@ -2882,6 +2907,9 @@ static int cdns_torrent_clk(struct cdns_torrent_phy *cdns_phy)
 			break;
 		case REF_CLK_25MHZ:
 			cdns_phy->ref_clk1_rate = CLK_25_MHZ;
+			break;
+		case REF_CLK_26MHZ:
+			cdns_phy->ref_clk1_rate = CLK_26_MHZ;
 			break;
 		case REF_CLK_100MHZ:
 			cdns_phy->ref_clk1_rate = CLK_100_MHZ;
@@ -5843,7 +5871,163 @@ static const struct cdns_torrent_data ti_j7200_map_torrent = {
 	},
 };
 
+/* Allwinner A733: PCIe, 26 MHz refclk, internal SSC */
+static const struct cdns_reg_pairs a733_pcie_26_int_ssc_cmn_regs[] = {
+	{0x001A, CMN_SSM_BIAS_TMR},
+	{0x0034, CMN_PLLSM0_PLLPRE_TMR},
+	{0x00DA, CMN_PLLSM0_PLLLOCK_TMR},
+	{0x0034, CMN_PLLSM1_PLLPRE_TMR},
+	{0x00DA, CMN_PLLSM1_PLLLOCK_TMR},
+	{0x0082, CMN_BGCAL_INIT_TMR},
+	{0x0082, CMN_BGCAL_ITER_TMR},
+	{0x001A, CMN_IBCAL_INIT_TMR},
+	{0x0020, CMN_TXPUCAL_INIT_TMR},
+	{0x0007, CMN_TXPUCAL_ITER_TMR},
+	{0x0020, CMN_TXPDCAL_INIT_TMR},
+	{0x0007, CMN_TXPDCAL_ITER_TMR},
+	{0x030C, CMN_RXCAL_INIT_TMR},
+	{0x0007, CMN_RXCAL_ITER_TMR},
+	{0x0007, CMN_SD_CAL_INIT_TMR},
+	{0x0003, CMN_SD_CAL_ITER_TMR},
+	{0x000F, CMN_SD_CAL_REFTIM_START},
+	{0x0132, CMN_SD_CAL_PLLCNT_START},
+	{0x0004, CMN_PLL0_DSM_DIAG_M0},
+	{0x0004, CMN_PLL0_DSM_DIAG_M1},
+	{0x0004, CMN_PLL1_DSM_DIAG_M0},
+	{0x0509, CMN_PDIAG_PLL0_CP_PADJ_M0},
+	{0x0509, CMN_PDIAG_PLL0_CP_PADJ_M1},
+	{0x0509, CMN_PDIAG_PLL1_CP_PADJ_M0},
+	{0x0F00, CMN_PDIAG_PLL0_CP_IADJ_M0},
+	{0x0F00, CMN_PDIAG_PLL0_CP_IADJ_M1},
+	{0x0F00, CMN_PDIAG_PLL1_CP_IADJ_M0},
+	{0x0F08, CMN_PDIAG_PLL0_FILT_PADJ_M0},
+	{0x0F08, CMN_PDIAG_PLL0_FILT_PADJ_M1},
+	{0x0F08, CMN_PDIAG_PLL1_FILT_PADJ_M0},
+	{0x0180, CMN_PLL0_INTDIV_M0},
+	{0x0133, CMN_PLL0_INTDIV_M1},
+	{0x0133, CMN_PLL1_INTDIV_M0},
+	{0x9D8A, CMN_PLL0_FRACDIVL_M0},
+	{0xB13B, CMN_PLL0_FRACDIVL_M1},
+	{0xB13B, CMN_PLL1_FRACDIVL_M0},
+	{0x0002, CMN_PLL0_FRACDIVH_M0},
+	{0x0002, CMN_PLL0_FRACDIVH_M1},
+	{0x0002, CMN_PLL1_FRACDIVH_M0},
+	{0x0102, CMN_PLL0_HIGH_THR_M0},
+	{0x00CE, CMN_PLL0_HIGH_THR_M1},
+	{0x00CE, CMN_PLL1_HIGH_THR_M0},
+	{0x0022, CMN_PDIAG_PLL0_CTRL_M0},
+	{0x0022, CMN_PDIAG_PLL0_CTRL_M1},
+	{0x0022, CMN_PDIAG_PLL1_CTRL_M0},
+	{0x0001, CMN_PLL0_SS_CTRL1_M0},
+	{0x0001, CMN_PLL0_SS_CTRL1_M1},
+	{0x0001, CMN_PLL1_SS_CTRL1_M0},
+	{0x045F, CMN_PLL0_SS_CTRL2_M0},
+	{0x02F0, CMN_PLL0_SS_CTRL2_M1},
+	{0x0399, CMN_PLL1_SS_CTRL2_M0},
+	{0x006B, CMN_PLL0_SS_CTRL3_M0},
+	{0x0068, CMN_PLL0_SS_CTRL3_M1},
+	{0x0068, CMN_PLL1_SS_CTRL3_M0},
+	{0x0004, CMN_PLL0_SS_CTRL4_M0},
+	{0x0004, CMN_PLL0_SS_CTRL4_M1},
+	{0x0004, CMN_PLL1_SS_CTRL4_M0},
+	{0x0003, CMN_PLL0_VCOCAL_TCTRL},
+	{0x0003, CMN_PLL1_VCOCAL_TCTRL},
+	{0x0104, CMN_PLL0_VCOCAL_INIT_TMR},
+	{0x0104, CMN_PLL1_VCOCAL_INIT_TMR},
+	{0x0005, CMN_PLL0_VCOCAL_ITER_TMR},
+	{0x0005, CMN_PLL1_VCOCAL_ITER_TMR},
+	{0x0337, CMN_PLL0_VCOCAL_REFTIM_START},
+	{0x0337, CMN_PLL1_VCOCAL_REFTIM_START},
+	{0x3DBE, CMN_PLL0_VCOCAL_PLLCNT_START},
+	{0x3DBE, CMN_PLL1_VCOCAL_PLLCNT_START},
+	{0x0014, CMN_PLL0_LOCK_REFCNT_START},
+	{0x0014, CMN_PLL1_LOCK_REFCNT_START},
+	{0x0192, CMN_PLL0_LOCK_PLLCNT_START},
+	{0x0192, CMN_PLL1_LOCK_PLLCNT_START},
+	{0x0006, CMN_PLL0_LOCK_PLLCNT_THR},
+	{0x0006, CMN_PLL1_LOCK_PLLCNT_THR}
+};
+
+static const struct cdns_reg_pairs a733_pcie_26_int_ssc_tx_ln_regs[] = {
+	{0x0208, DRV_DIAG_00C0},
+	{0x009C, DRV_DIAG_00C2},
+	{0x0A28, TX_RCVDET_ST_TMR}
+};
+
+static const struct cdns_reg_pairs a733_pcie_26_int_ssc_rx_ln_regs[] = {
+	{0x001A, RX_SDCAL0_INIT_TMR},
+	{0x0082, RX_SDCAL0_ITER_TMR},
+	{0x001A, RX_SDCAL1_INIT_TMR},
+	{0x0082, RX_SDCAL1_ITER_TMR},
+	{0x0019, RX_REE_TAP1_CLIP},
+	{0x0019, RX_REE_TAP2TON_CLIP},
+	{0x0000, RX_DIAG_DFE_CTRL},
+	{0x0001, RX_DIAG_ACYA}
+};
+
+static const struct cdns_torrent_vals a733_pcie_26_int_ssc_cmn_vals = {
+	.reg_pairs = a733_pcie_26_int_ssc_cmn_regs,
+	.num_regs = ARRAY_SIZE(a733_pcie_26_int_ssc_cmn_regs),
+};
+
+static const struct cdns_torrent_vals a733_pcie_26_int_ssc_tx_ln_vals = {
+	.reg_pairs = a733_pcie_26_int_ssc_tx_ln_regs,
+	.num_regs = ARRAY_SIZE(a733_pcie_26_int_ssc_tx_ln_regs),
+};
+
+static const struct cdns_torrent_vals a733_pcie_26_int_ssc_rx_ln_vals = {
+	.reg_pairs = a733_pcie_26_int_ssc_rx_ln_regs,
+	.num_regs = ARRAY_SIZE(a733_pcie_26_int_ssc_rx_ln_regs),
+};
+
+static const struct cdns_torrent_vals_entry a733_cmn_vals_entries[] = {
+	{CDNS_TORRENT_KEY(CLK_26_MHZ, CLK_26_MHZ, TYPE_PCIE, TYPE_NONE, INTERNAL_SSC), &a733_pcie_26_int_ssc_cmn_vals},
+};
+
+static const struct cdns_torrent_vals_entry a733_tx_ln_vals_entries[] = {
+	{CDNS_TORRENT_KEY(CLK_26_MHZ, CLK_26_MHZ, TYPE_PCIE, TYPE_NONE, INTERNAL_SSC), &a733_pcie_26_int_ssc_tx_ln_vals},
+};
+
+static const struct cdns_torrent_vals_entry a733_rx_ln_vals_entries[] = {
+	{CDNS_TORRENT_KEY(CLK_26_MHZ, CLK_26_MHZ, TYPE_PCIE, TYPE_NONE, INTERNAL_SSC), &a733_pcie_26_int_ssc_rx_ln_vals},
+};
+
+/*
+ * The reference clock selects of the PLLs and the digital logic are forced
+ * to the internal reference, and bit 9 is set in the reference clock driver
+ * control, as the vendor kernel does.
+ */
+static const struct cdns_reg_update a733_cmn_updates[] = {
+	{CMN_CDIAG_REFCLK_OVRD, GENMASK(1, 0), 0x2},
+	{CMN_DIAG_0054, GENMASK(1, 0), 0x2},
+	{CMN_DIAG_006C, GENMASK(1, 0), 0x2},
+	{CMN_CDIAG_REFCLK_DRV0_CTRL, BIT(9), BIT(9)},
+};
+
+static const struct cdns_torrent_data allwinner_a733_map_torrent = {
+	.block_offset_shift = 0x1,
+	.reg_offset_shift = 0x1,
+	.cmn_vals_tbl = {
+		.entries = a733_cmn_vals_entries,
+		.num_entries = ARRAY_SIZE(a733_cmn_vals_entries),
+	},
+	.tx_ln_vals_tbl = {
+		.entries = a733_tx_ln_vals_entries,
+		.num_entries = ARRAY_SIZE(a733_tx_ln_vals_entries),
+	},
+	.rx_ln_vals_tbl = {
+		.entries = a733_rx_ln_vals_entries,
+		.num_entries = ARRAY_SIZE(a733_rx_ln_vals_entries),
+	},
+	.cmn_updates = a733_cmn_updates,
+	.num_cmn_updates = ARRAY_SIZE(a733_cmn_updates),
+};
+
 static const struct of_device_id cdns_torrent_phy_of_match[] = {
+	{
+		.compatible = "allwinner,sun60i-a733-torrent-phy",
+		.data = &allwinner_a733_map_torrent,
+	},
 	{
 		.compatible = "cdns,torrent-phy",
 		.data = &cdns_map_torrent,
