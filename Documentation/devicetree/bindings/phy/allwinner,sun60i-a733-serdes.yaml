@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/allwinner,sun60i-a733-serdes.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 SerDes subsystem
+
+maintainers:
+  - Jernej Skrabec <jernej.skrabec@gmail.com>
+
+description: |
+  The SerDes subsystem of the A733 connects the PCIe and USB 3.1
+  controllers and the DisplayPort transmitter to two Cadence Torrent PHYs:
+  COMB0, with four lanes for USB 3.1 and DisplayPort, and COMB1, with a
+  single lane for PCIe or USB 3.1.
+
+  The registers of the subsystem hold the bus clock gates and the resets
+  of the controllers, the configuration pins and the resets of the PHYs,
+  the reference clock output gate of COMB1 and the multiplexers which
+  route the lanes between the PHYs and the controllers.
+
+  The PHYs are child nodes. Their resets and the reference clock output
+  gate come from this node, which also selects the lane mode from the PHY
+  type of the child.
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-serdes
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Bus clock of the subsystem registers
+      - description: Memory bus clock of the PCIe and USB 3.1 controllers
+      - description: Configuration clock of the PHYs
+      - description: AXI slave clock of the PCIe controller
+      - description: PIPE clock of the USB 3.1 controller when it runs
+          from the USB 2.0 PHY alone
+
+  clock-names:
+    items:
+      - const: ahb
+      - const: mbus
+      - const: cfg
+      - const: pcie-slv
+      - const: u2-pipe
+
+  resets:
+    maxItems: 1
+
+  "#address-cells":
+    const: 1
+
+  "#size-cells":
+    const: 1
+
+  ranges: true
+
+  "#clock-cells":
+    const: 1
+    description: See include/dt-bindings/clock/allwinner,sun60i-a733-serdes.h
+
+  "#reset-cells":
+    const: 1
+    description: See include/dt-bindings/reset/allwinner,sun60i-a733-serdes.h
+
+patternProperties:
+  "^phy@[0-9a-f]+$":
+    type: object
+    $ref: /schemas/phy/phy-cadence-torrent.yaml#
+    description: COMB0 at 0x6c80000 or COMB1 at 0x6ca0000
+    unevaluatedProperties: false
+
+    properties:
+      compatible:
+        const: allwinner,sun60i-a733-torrent-phy
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - resets
+  - "#address-cells"
+  - "#size-cells"
+  - ranges
+  - "#clock-cells"
+  - "#reset-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/allwinner,sun60i-a733-serdes.h>
+    #include <dt-bindings/clock/sun6i-rtc.h>
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/phy/phy.h>
+    #include <dt-bindings/phy/phy-cadence.h>
+    #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
+    #include <dt-bindings/reset/allwinner,sun60i-a733-serdes.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+
+    serdes: serdes@6c00000 {
+        compatible = "allwinner,sun60i-a733-serdes";
+        reg = <0x06c00000 0x80000>;
+        clocks = <&ccu CLK_AHB_SERDES>,
+                 <&ccu CLK_MBUS_SERDES>,
+                 <&ccu CLK_SERDES_PHY>,
+                 <&ccu CLK_PCIE_AXI_SLV>,
+                 <&ccu CLK_USB2_U2_PIPE>;
+        clock-names = "ahb", "mbus", "cfg", "pcie-slv", "u2-pipe";
+        resets = <&ccu RST_BUS_SERDES>;
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        #clock-cells = <1>;
+        #reset-cells = <1>;
+
+        phy@6ca0000 {
+            compatible = "allwinner,sun60i-a733-torrent-phy";
+            reg = <0x06ca0000 0x20000>;
+            reg-names = "torrent_phy";
+            clocks = <&rtc CLK_HOSC_SERDES1>,
+                     <&serdes CLK_SERDES_COMB1_REFCLK_OUT>;
+            clock-names = "refclk", "phy_en_refclk";
+            resets = <&serdes RST_SERDES_COMB1_PHY>;
+            reset-names = "torrent_reset";
+            power-domains = <&pck600 PD_PCIE>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            #clock-cells = <1>;
+
+            phy@0 {
+                reg = <0>;
+                resets = <&serdes RST_SERDES_COMB1_LANE0>;
+                cdns,num-lanes = <1>;
+                cdns,phy-type = <PHY_TYPE_PCIE>;
+                cdns,ssc-mode = <CDNS_SERDES_INTERNAL_SSC>;
+                #phy-cells = <0>;
+            };
+        };
+    };
+...
