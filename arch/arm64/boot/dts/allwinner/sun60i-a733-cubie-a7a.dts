@@ -82,6 +82,16 @@
 		regulator-always-on;
 	};
 
+	reg_pcie_3v3: pcie-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "pcie-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&reg_dcdc1>;
+		gpio = <&pio 4 11 GPIO_ACTIVE_HIGH>; /* PE11 */
+		enable-active-high;
+	};
+
 	reg_ldo2v5: ldo2v5 {
 		/* SY8089A buck feeding the PMIC BLDO and CLDO groups */
 		compatible = "regulator-fixed";
@@ -91,6 +101,10 @@
 		vin-supply = <&reg_vcc5v>;
 		regulator-always-on;
 	};
+};
+
+&comb1 {
+	status = "okay";
 };
 
 &ehci0 {
@@ -164,6 +178,17 @@
 
 &ohci1 {
 	status = "okay";
+};
+
+&pcie {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pcie_pe_pins>;
+	status = "okay";
+};
+
+&pcie_port0 {
+	reset-gpios = <&pio 4 13 GPIO_ACTIVE_LOW>; /* PE13 */
+	vpcie3v3-supply = <&reg_pcie_3v3>;
 };
 
 &pio {
