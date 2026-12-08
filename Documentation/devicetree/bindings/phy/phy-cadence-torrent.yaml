@@ -19,6 +19,7 @@ maintainers:
 properties:
   compatible:
     enum:
+      - allwinner,sun60i-a733-torrent-phy
       - cdns,torrent-phy
       - ti,j7200-serdes-10g
       - ti,j721e-serdes-10g
@@ -72,6 +73,9 @@ properties:
     items:
       - const: torrent_reset
       - const: torrent_apb
+
+  power-domains:
+    maxItems: 1
 
 patternProperties:
   '^phy@[0-3]$':
@@ -143,6 +147,16 @@ required:
   - reg-names
   - resets
   - reset-names
+
+if:
+  properties:
+    compatible:
+      not:
+        contains:
+          const: allwinner,sun60i-a733-torrent-phy
+then:
+  properties:
+    power-domains: false
 
 additionalProperties: false
 
