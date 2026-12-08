@@ -5,6 +5,8 @@
 #include <dt-bindings/clock/sun6i-rtc.h>
 #include <dt-bindings/clock/sun60i-a733-ccu.h>
 #include <dt-bindings/clock/sun60i-a733-r-ccu.h>
+#include <dt-bindings/phy/phy.h>
+#include <dt-bindings/phy/phy-cadence.h>
 #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
 #include <dt-bindings/reset/allwinner,sun60i-a733-serdes.h>
 #include <dt-bindings/reset/sun60i-a733-ccu.h>
@@ -150,6 +152,13 @@
 				function = "mmc2";
 				drive-strength = <30>;
 				bias-pull-up;
+			};
+
+			/omit-if-no-ref/
+			pcie_pe_pins: pcie-pe-pins {
+				pins = "PE12", "PE14";
+				allwinner,pinmux = <6>;
+				function = "pcie";
 			};
 		};
 
@@ -727,6 +736,73 @@
 			#dma-cells = <1>;
 		};
 
+		pcie: pcie@6000000 {
+			compatible = "allwinner,sun60i-a733-pcie";
+			reg = <0x06000000 0x400000>,
+			      <0x06400000 0x2000>,
+			      <0x20000000 0x1000000>;
+			reg-names = "dbi", "app", "config";
+			interrupts = <GIC_SPI 152 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 153 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 136 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 137 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 138 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 139 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 140 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 141 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 142 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 143 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "app", "msi", "dma0", "dma1", "dma2",
+					  "dma3", "dma4", "dma5", "dma6", "dma7";
+			#interrupt-cells = <1>;
+			interrupt-map-mask = <0 0 0 7>;
+			interrupt-map = <0 0 0 1 &pcie_intc 0>,
+					<0 0 0 2 &pcie_intc 1>,
+					<0 0 0 3 &pcie_intc 2>,
+					<0 0 0 4 &pcie_intc 3>;
+			clocks = <&serdes CLK_SERDES_PCIE_HCLK>,
+				 <&serdes CLK_SERDES_PCIE_MST_ACLK>,
+				 <&serdes CLK_SERDES_PCIE_SLV_ACLK>,
+				 <&ccu CLK_PCIE_AUX>,
+				 <&ccu CLK_BUS_ITS_PCIE0_ACLK>,
+				 <&comb1 CDNS_TORRENT_REFCLK_DRIVER>;
+			clock-names = "dbi", "mstr", "slv", "aux", "pcie_inbound_axi",
+				      "ref";
+			assigned-clocks = <&ccu CLK_PCIE_AXI_SLV>;
+			assigned-clock-rates = <400000000>;
+			resets = <&ccu RST_BUS_PCIE>,
+				 <&ccu RST_BUS_PCIE_PWRUP>,
+				 <&ccu RST_BUS_ITS_PCIE0>;
+			reset-names = "core", "pwr", "mstr";
+			power-domains = <&pck600 PD_PCIE>;
+			device_type = "pci";
+			bus-range = <0x0 0xff>;
+			num-lanes = <1>;
+			max-link-speed = <3>;
+			#address-cells = <3>;
+			#size-cells = <2>;
+			ranges = <0x81000000 0 0x00000000 0x21000000 0 0x00100000>,
+				 <0x82000000 0 0x22000000 0x22000000 0 0x06000000>;
+			status = "disabled";
+
+			pcie_port0: pcie@0 {
+				compatible = "pciclass,0604";
+				device_type = "pci";
+				reg = <0x0 0x0 0x0 0x0 0x0>;
+				bus-range = <0x01 0xff>;
+				phys = <&comb1_pcie>;
+				#address-cells = <3>;
+				#size-cells = <2>;
+				ranges;
+			};
+
+			pcie_intc: legacy-interrupt-controller {
+				interrupt-controller;
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+			};
+		};
+
 		usb3: usb@6a00000 {
 			compatible = "allwinner,sun60i-a733-dwc3";
 			reg = <0x06a00000 0x100000>;
@@ -767,6 +843,31 @@
 			ranges;
 			#clock-cells = <1>;
 			#reset-cells = <1>;
+
+			comb1: phy@6ca0000 {
+				compatible = "allwinner,sun60i-a733-torrent-phy";
+				reg = <0x06ca0000 0x20000>;
+				reg-names = "torrent_phy";
+				clocks = <&rtc CLK_HOSC_SERDES1>,
+					 <&serdes CLK_SERDES_COMB1_REFCLK_OUT>;
+				clock-names = "refclk", "phy_en_refclk";
+				resets = <&serdes RST_SERDES_COMB1_PHY>;
+				reset-names = "torrent_reset";
+				power-domains = <&pck600 PD_PCIE>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#clock-cells = <1>;
+				status = "disabled";
+
+				comb1_pcie: phy@0 {
+					reg = <0>;
+					resets = <&serdes RST_SERDES_COMB1_LANE0>;
+					cdns,num-lanes = <1>;
+					cdns,phy-type = <PHY_TYPE_PCIE>;
+					cdns,ssc-mode = <CDNS_SERDES_INTERNAL_SSC>;
+					#phy-cells = <0>;
+				};
+			};
 		};
 
 		r_ccu: clock-controller@7010000 {
