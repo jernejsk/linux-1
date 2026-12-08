@@ -2529,7 +2529,7 @@ F:	drivers/pinctrl/sunxi/
 F:	drivers/soc/sunxi/
 N:	allwinner
 N:	sun[x456789]i
-N:	sun[25]0i
+N:	sun[256]0i
 
 ARM/ALPHASCALE ARCHITECTURE
 M:	Krzysztof Kozlowski <krzk@kernel.org>
